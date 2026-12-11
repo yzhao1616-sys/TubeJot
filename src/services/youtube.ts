@@ -1,5 +1,5 @@
 // Player metadata adapter based on YouTube Digest getPlayerVideoDetails (MIT).
-// The pinned upstream source and license are retained in vendor/youtube-digest.
+// The pinned implementation lives in ./digest; its MIT license is retained in vendor/youtube-digest.
 import type {Chapter,Video} from '../models';
 import {videoId} from '../utils';
 export interface PlayerSnapshot {video:Video;time:number;playing:boolean;rect:{x:number;y:number;width:number;height:number}|null;viewport:{width:number;height:number};url:string;error?:string}

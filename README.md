@@ -2,7 +2,7 @@
 
 A Chrome extension for taking timestamped notes on YouTube, with bilingual transcripts, AI chapter summaries, screenshots, and Markdown sync to your Obsidian Vault.
 
-当前版本：**0.2.20**。
+当前版本：**0.2.21**。精简说明与统计口径见 [修改记录](docs/REFACTOR-0.2.21.md)。
 
 ## 功能
 
@@ -45,7 +45,7 @@ npm run test:e2e
 
 开发服务：`http://127.0.0.1:5173`。示例工作区：`/?demo=1`；示例侧栏：`/sidepanel.html?demo=1`。示例内容用于本地验证。
 
-0.2.20 已完成 TypeScript 与生产构建、34 项编辑器/光标/工作区/Overview 浏览器回归，以及隔离生产扩展的摘录选择、删除与撤销验证。真实字幕、翻译与 AI 概览需要有效的个人服务密钥；自动回归使用受控数据。
+0.2.21 已完成 TypeScript 与生产构建、51 项逻辑测试、40 项浏览器回归，以及截图、Vault、编辑权和侧栏返回等生产扩展验证；28 种页面状态的样式、布局与截图和精简前一致。真实字幕、翻译与 AI 概览需要有效的个人服务密钥；自动回归使用受控数据。
 
 ## 数据与服务
 
@@ -65,7 +65,7 @@ src/storage/          浏览器存储、Vault 与附件
 public/               Manifest、图标与播放器
 scripts/              构建与扩展验证
 tests/                逻辑和浏览器测试
-vendor/youtube-digest/ 固定版本的上游源码与许可证
+vendor/youtube-digest/ 上游 MIT 许可证
 ```
 
 ## 第三方来源

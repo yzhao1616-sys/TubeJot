@@ -1,8 +1,8 @@
 .editor-mount { height:100%; min-height:0; }
-.note-image { display:inline-block; width:100%; padding:0; margin:8px 0; border-radius:5px; outline:2px solid transparent; outline-offset:3px; cursor:default; vertical-align:top; }
+.note-image { width:100%; margin:8px 0; border-radius:5px; outline:2px solid transparent; outline-offset:3px; cursor:default; vertical-align:top; }
 .note-image[data-selected=true] { outline-color:#7caddf; background:#ddecff; box-shadow:0 0 0 6px #ddecff; }
 .note-image[data-selected=true] img { opacity:.82; }
-.note-image img { display:block; width:auto; max-width:100%; border-radius:5px; }
+.note-image img { width:auto; }
 .note-excerpt { outline:2px solid transparent; outline-offset:3px; cursor:default; }
 .note-excerpt[data-selected=true] { outline-color:#7caddf; background:#ddecff; box-shadow:0 0 0 6px #ddecff; }
 .note-excerpt[data-selected=true] .md-quote { background:#ddecff; }

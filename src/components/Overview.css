@@ -40,8 +40,7 @@
   text-align: center;
   white-space: nowrap;
 }
-.app .overview-panel .chapter-content .chapter-title,
-.app .overview-panel .chapter-item[aria-current=true] .chapter-title {
+.app .overview-panel .chapter-content .chapter-title, .app .overview-panel .chapter-item[aria-current=true] .chapter-title {
   display: block;
   margin: 2px 0 0;
   font-size: var(--chapter-title-size);
@@ -50,8 +49,7 @@
   color: #232528;
   overflow-wrap: anywhere;
 }
-.app .overview-panel .chapter-title .original-text,
-.app .overview-panel .chapter-title .translated-text { font-size: 1em; color: inherit; }
+.app .overview-panel .chapter-title .original-text, .app .overview-panel .chapter-title .translated-text { font-size: 1em; color: inherit; }
 .app .overview-panel .chapter-title .original-text + .translated-text {
   margin-top: 8px;
   padding-top: 9px;
@@ -66,8 +64,7 @@
   color: #6e7378;
   overflow-wrap: anywhere;
 }
-.app .overview-panel .chapter-summary .original-text,
-.app .overview-panel .chapter-summary .translated-text { font-size: 1em; color: inherit; }
+.app .overview-panel .chapter-summary .original-text, .app .overview-panel .chapter-summary .translated-text { font-size: 1em; color: inherit; }
 .app .overview-panel .chapter-summary .original-text + .translated-text {
   margin-top: 8px;
   padding-top: 9px;

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Camera, Clock3, Download, FolderOpen, Highlighter, ListVideo, LoaderCircle, Play, Settings2, SlidersHorizontal, Captions, ArrowLeft } from 'lucide-react';
+import { Camera, Clock3, Download, FolderOpen, Highlighter, LoaderCircle, Play, Settings2, SlidersHorizontal, Captions, ArrowLeft } from 'lucide-react';
 import { Dialog, IconButton, Switch } from './Controls';
 import type { Binding, Settings, Tool, Video, Lease } from '../models';
 import { db, put } from '../storage/db';

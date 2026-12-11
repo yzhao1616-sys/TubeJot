@@ -7,7 +7,7 @@ import { parseTime, time } from '../utils';
 export function ParallelText({text,translated,language}:{text:string;translated?:string;language:Language}){
   return <>{language!=='zh'&&<span className="original-text">{text}</span>}{language!=='original'&&<span className={`translated-text ${!translated?'pending':''}`}>{translated||'Translation not available'}</span>}</>;
 }
-interface Props{segments:Segment[];translations:Record<string,string>;language:Language;time:number;seek:(time:number)=>void;follow:boolean;setFollow:(value:boolean)=>void;refresh:()=>void;busy:boolean;error:string;cachedAt?:number;visible?:boolean}
+interface Props{segments:Segment[];translations:Record<string,string>;language:Language;time:number;seek:(time:number)=>void;follow:boolean;setFollow:(value:boolean)=>void;refresh:()=>void;busy:boolean;error:string;visible?:boolean}
 export function Transcript(props:Props){
   const [query,setQuery]=useState(''),[match,setMatch]=useState(0);
   const scroll=useRef<HTMLDivElement>(null);
@@ -26,6 +26,5 @@ export function Transcript(props:Props){
       {props.segments.map((s,i)=><div key={s.id} data-segment={i} className={`transcript-row ${i===active?'current':''} ${matches.includes(i)?'search-match':''} ${matches.length&&i===matches[match%matches.length]?'focused-match':''}`}><button className="transcript-time" onClick={()=>props.seek(s.start)} aria-label={`Jump to ${time(s.start)}`}>{time(s.start)}</button><div className="transcript-copy" onDoubleClick={()=>props.seek(s.start)}><ParallelText text={s.text} translated={props.translations[s.id]} language={props.language}/></div></div>)}
     </div>
     <footer className="transcript-footer"><Switch label="Auto-follow" checked={props.follow} onChange={()=>{setQuery('');props.setFollow(!props.follow);}}/>{!props.follow&&<button className="text-button" onClick={()=>{setQuery('');props.setFollow(true);reveal(active);}}><ArrowDownToLine size={13}/>Follow playback</button>}</footer>
-    {props.cachedAt&&<span className="cache-label">Cached {new Date(props.cachedAt).toLocaleDateString('en-US',{month:'short',day:'numeric'})}</span>}
   </section>;
 }

@@ -12,5 +12,6 @@ TubeJot-extension.zip
 diagnostics/
 docs/*
 !docs/THIRD_PARTY.md
+!docs/REFACTOR-0.2.21.md
 scripts/compare-watch.mjs
 scripts/inspect-design.mjs

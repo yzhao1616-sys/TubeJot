@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUpRight, BookOpen, Camera, Captions, Clock3, Download, FileText, Highlighter, List, LoaderCircle, Maximize2, Pause, Play, Plus, Settings as SettingsIcon, Settings2, X, Youtube, FolderSync } from 'lucide-react';
-import type { Language, OverviewCache, Segment, Settings, TranscriptCache, Video } from './models';
+import { ArrowUpRight, BookOpen, Camera, Captions, Clock3, Download, FileText, Highlighter, LoaderCircle, Maximize2, Pause, Play, Settings as SettingsIcon, Settings2, X, Youtube, FolderSync } from 'lucide-react';
+import type { Language, OverviewCache, Segment, Settings, Video } from './models';
 import { defaultSettings } from './models';
 import { Brand, Dialog, IconButton, Switch } from './components/Controls';
 import { Overview } from './components/Overview';
@@ -13,7 +13,7 @@ import { activeYouTubeVideo, isExtension, usePlayer } from './hooks/usePlayer';
 import { getSettings } from './services/providers';
 import * as content from './services/content';
 import { capture } from './services/screenshot';
-import { exportToFolder, preserve, readNote, storeAsset } from './storage/notes';
+import { exportToFolder, readNote, storeAsset } from './storage/notes';
 import { put } from './storage/db';
 import { download, excerptMarkdown, filename, headings, initialNote, timestampLink, time, videoId, watchUrl } from './utils';
 import { demoNote, demoOverview, demoTranscript, demoTranslations, demoVideo } from './demo';
@@ -119,7 +119,7 @@ function Workspace({video,demo,sourceTab,settings,onSettings,onHome,onVideoSwitc
   };
   const home=()=>run(async()=>{if(await note.flush())onHome();else throw new Error('Save or resolve your changes before opening another video.');});
   const left=<Overview overview={visibleOverview} translations={overviewTranslations} language={language} time={player.time} visible={sidebar?tab==='Overview':splitOverview||tab==='Overview'} title={splitOverview?'Overview':'Chapters'} seek={seek} busy={oBusy} error={oError} refresh={()=>void getOverview(true)}/>;
-  const right=<Transcript segments={transcript?.segments||[]} translations={translations} language={language} time={player.time} seek={seek} visible={sidebar?tab==='Transcript':wideWatch?transcriptOpen:tab==='Transcript'} follow={follow} setFollow={setFollow} refresh={()=>void getTranscript(true)} busy={tBusy} error={tError} cachedAt={transcript?.fetchedAt}/>;
+  const right=<Transcript segments={transcript?.segments||[]} translations={translations} language={language} time={player.time} seek={seek} visible={sidebar?tab==='Transcript':wideWatch?transcriptOpen:tab==='Transcript'} follow={follow} setFollow={setFollow} refresh={()=>void getTranscript(true)} busy={tBusy} error={tError}/>;
   const languageControl=<div className="language-control" role="group" aria-label="Content language">{([['original','Original'],['zh','Chinese'],['bilingual','Bilingual']] as const).map(([key,label])=><button key={key} aria-pressed={language===key} onClick={()=>setLanguage(key)}>{sidebar?({original:"Original",zh:"中文",bilingual:"双语"}[key]):label}</button>)}</div>;
   const videoHeading=<div className="video-heading-row"><h1>{video.title}</h1>{sidebar&&<button className="video-settings" onClick={()=>setScreen('settings')}>Settings</button>}<div className="video-subline"><span className="video-author">{video.author}</span>{languageControl}</div></div>;
   const tabs=<nav className="workspace-tabs" aria-label="Workspace views">{['Overview','Notes','Transcript'].filter(name=>sidebar||(name!=='Overview'||!splitOverview)&&(name!=='Transcript'||!wideWatch&&transcriptOpen)).map(name=><button key={name} aria-selected={tab===name} onClick={()=>{setTab(name);if(name==='Notes')void note.reload();}}>{name}</button>)}</nav>;

@@ -6,7 +6,8 @@
 - 固定提交：`bb2f7b1aedb6b50c261c0cf35b0acc7ed631d833`
 - 上游 Manifest version：`1.2.0`
 - License：MIT，完整许可证位于 `vendor/youtube-digest/LICENSE`，同时复制到构建产物 `dist/YOUTUBE-DIGEST-LICENSE.txt`。
-- `scripts/vendor-digest.mjs` 从上述源码提取函数，`src/services/digest/upstream.js` 与 `grouping.js` 的业务函数保留上游原文；配置读取、网络服务和 Prompt 文件加载由 TubeJot 宿主适配。
+- `scripts/vendor-digest.mjs` 从上述固定提交下载并提取所需函数，`src/services/digest/upstream.js` 与 `grouping.js` 的业务函数保留上游原文；配置读取、网络服务和 Prompt 文件加载由 TubeJot 宿主适配。
+- 0.2.21 移除不参与构建或运行的完整参考扩展副本，保留许可证、实际使用的函数和 Prompt。普通构建直接使用已保存的代码；只有显式运行 `node scripts/vendor-digest.mjs` 重新生成时才下载固定版本的四个上游文件。
 
 复用函数：`handleFetchTranscript`、`pollTranscriptJob`、`parseLooseJson`、`handleAnalyzeTranscript`、`validateAndFixTimestamps`、`getTranslationBaseRules`、`validateTranscriptBatchRequest`、`looksLikeChineseTranslation`、`normalizeTranslatedSegmentBatch`、`handleTranslateContent`、`callAiTranslation`、`groupTranscriptEntries` 及其分组辅助函数。
 
