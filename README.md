@@ -2,7 +2,7 @@
 
 A Chrome extension for taking timestamped notes on YouTube, with bilingual transcripts, AI chapter summaries, screenshots, and Markdown sync to your Obsidian Vault.
 
-当前版本：**0.2.21**。精简说明与统计口径见 [修改记录](docs/REFACTOR-0.2.21.md)。
+当前版本：**0.2.22**。本轮业务去重与验证见 [修改记录](docs/REFACTOR-0.2.22.md)。
 
 ## 功能
 

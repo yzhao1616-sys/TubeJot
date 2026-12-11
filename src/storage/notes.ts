@@ -1,6 +1,7 @@
 import { db, get, put } from './db';
 import type { Asset, Binding, Draft, Lease, NoteRecord, Video } from '../models';
 import { filename } from '../utils';
+import {attachmentNames,writeFile} from './files';
 
 export class LostLease extends Error { constructor() { super('Editing moved to another view. Your draft was preserved.'); } }
 export class Conflict extends Error { constructor(public disk: string) { super('This file changed outside TubeJot. Choose which version to keep.'); } }
@@ -95,8 +96,7 @@ async function syncAssets(id:string,markdown:string,b:Binding){
   for(const match of markdown.matchAll(/!\[[^\]]*\]\(tubejot-assets\/([\w.-]+)\)/g)){
     const key=`${id}:${match[1]}`,asset=await store.get('assets',key) as (Asset&{pendingVault?:boolean})|undefined;
     if(!asset?.pendingVault)continue;
-    const dir=await assetDirectory(b,true),file=await dir.getFileHandle(asset.name,{create:true}),writer=await file.createWritable();
-    try{await writer.write(asset.blob);await writer.close();}catch(error){await writer.abort().catch(()=>{});throw error;}
+    const dir=await assetDirectory(b,true);await writeFile(await dir.getFileHandle(asset.name,{create:true}),asset.blob);
     await store.put('assets',{...asset,pendingVault:false},key);
   }
 }
@@ -111,12 +111,10 @@ export async function saveNote(id: string, markdown: string, base: string | unde
       try {
         const current=await readVaultNote(b);if(current.markdown!==base&&current.markdown!==markdown)throw new Conflict(current.markdown);
         await syncAssets(id,markdown,b);
-        const writable=await b.file!.createWritable();
-        try {
-          await writable.write(markdown);
+        await writeFile(b.file!,markdown,async()=>{
           const disk=await b.file!.getFile();if(await disk.text()!==base&&await disk.text()!==markdown)throw new Conflict(await disk.text());
-          if(!leaseValid(await store.get('leases',id),lease))throw new LostLease();await writable.close();
-        }catch(error){await writable.abort().catch(()=>{});throw error;}
+          if(!leaseValid(await store.get('leases',id),lease))throw new LostLease();
+        });
         const file=await b.file!.getFile(),result={markdown,revision:file.lastModified,updatedAt:file.lastModified};
         await store.put('notes',result,id);announce(id);return result;
       }catch(error){if(isVaultAccessError(error))return keepPendingNote(id,markdown,base,lease);throw error;}
@@ -149,7 +147,7 @@ export async function connectVault(video: Video, root: FileSystemDirectoryHandle
       // Never replace an unrelated existing file just because the title matches.
       try { await root.getFileHandle(path); path = path.replace(/\.md$/, ` ${crypto.randomUUID().slice(0, 6)}.md`); } catch (e) { if ((e as DOMException).name !== 'NotFoundError') throw e; }
       file = await root.getFileHandle(path, {create: true});
-      const writer = await file.createWritable(); await writer.write(markdown); await writer.close();
+      await writeFile(file,markdown);
     }
     if (choice) await preserve(video.id, `${video.id}:storage-switch`, markdown, 'Note before opening an existing Vault file');
     const saved=await file!.getFile(),text=await saved.text();
@@ -182,10 +180,12 @@ async function assetDirectory(b: Binding, create = false) {
   for (const part of (b.path || '').split('/').slice(0,-1)) parent = await parent.getDirectoryHandle(part);
   return parent.getDirectoryHandle('tubejot-assets', {create});
 }
+export async function copyAttachments(id:string,markdown:string,root:FileSystemDirectoryHandle,missing='screenshot'){
+  const names=attachmentNames(markdown);if(!names.length)return;
+  const dir=await root.getDirectoryHandle('tubejot-assets',{create:true});
+  for(const name of names){const blob=await getAsset(id,name);if(!blob)throw new Error(`Missing ${missing}: ${name}`);await writeFile(await dir.getFileHandle(name,{create:true}),blob);}
+}
 export async function exportToFolder(id: string, markdown: string, root: FileSystemDirectoryHandle, name: string) {
-  const assets = [...markdown.matchAll(/!\[[^\]]*\]\(tubejot-assets\/([^\s)]+)\)/g)];
-  if (assets.length) { const dir = await root.getDirectoryHandle('tubejot-assets', {create: true});
-    for (const match of assets) { const blob = await getAsset(id, match[1]); if (!blob) throw new Error(`Missing screenshot: ${match[1]}`); const file = await dir.getFileHandle(match[1], {create: true}); const w = await file.createWritable(); await w.write(blob); await w.close(); }
-  }
-  const file = await root.getFileHandle(name, {create: true}); const writer = await file.createWritable(); await writer.write(markdown); await writer.close();
+  await copyAttachments(id,markdown,root);
+  await writeFile(await root.getFileHandle(name,{create:true}),markdown);
 }

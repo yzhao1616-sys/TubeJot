@@ -49,6 +49,30 @@ test('two views transfer editing and old delayed saves cannot replace new notes'
   await expect(first).toContainText('Draft before takeover');await second.reload();await expect(next).toContainText('New editor owns this note.');
 });
 
+test('taking over permits editing while a slow recovery query is still pending',async({page,context})=>{
+  await page.goto('/?demo=1');await expect(page.getByRole('textbox',{name:'Note editor'})).toHaveAttribute('contenteditable','true');
+  const second=await context.newPage();await second.goto('/sidepanel.html?demo=1');const editor=second.getByRole('textbox',{name:'Note editor'});await expect(editor).toHaveAttribute('contenteditable','false');
+  await second.evaluate(()=>{
+    const getAll=IDBObjectStore.prototype.getAll;
+    (window as any).pendingRecovery=[];
+    IDBObjectStore.prototype.getAll=function(...args:any[]){
+      const request=getAll.apply(this,args as []);
+      if(this.name==='drafts'){
+        const add=request.addEventListener.bind(request);
+        request.addEventListener=((type:string,listener:EventListener,...rest:any[])=>add(type,type==='success'?(event:Event)=>(window as any).pendingRecovery.push(()=>listener.call(request,event)):listener,...rest)) as typeof request.addEventListener;
+      }
+      return request;
+    };
+  });
+  await second.getByRole('button',{name:'Take over editing'}).click();
+  await expect.poll(()=>second.evaluate(()=>(window as any).pendingRecovery.length)).toBeGreaterThan(0);
+  await expect(editor).toHaveAttribute('contenteditable','true');
+  await editor.click();await second.keyboard.press('Control+End');await second.keyboard.type('\nWritten while recovery is loading.');
+  await second.evaluate(()=>{for(const resume of (window as any).pendingRecovery.splice(0))resume();});
+  await expect.poll(()=>second.evaluate(async()=>{const request=indexedDB.open('tubejot'),database=await new Promise<IDBDatabase>(resolve=>request.onsuccess=()=>resolve(request.result));return new Promise<string>(resolve=>{const q=database.transaction('notes').objectStore('notes').get('demo:aircAruvnKk');q.onsuccess=()=>{database.close();resolve(q.result?.markdown||'');};});})).toContain('Written while recovery is loading.');
+  await second.reload();await expect(editor).toContainText('Written while recovery is loading.');
+});
+
 test('transcript visibility keeps center width fixed and narrow layouts remain usable',async({page})=>{
   await page.goto('/?demo=1');const before=await page.locator('.center-column').boundingBox();await page.getByRole('button',{name:'Toggle full transcript'}).click();const after=await page.locator('.center-column').boundingBox();expect(after).toEqual(before);
   await page.screenshot({path:'test-results/workspace-desktop.png'});

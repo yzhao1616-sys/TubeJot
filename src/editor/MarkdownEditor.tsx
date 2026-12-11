@@ -12,6 +12,10 @@ import './MarkdownEditor.css';
 export interface EditorHandle { insert(text:string, fallback?:number):void; highlight():void; scrollTo(position:number):void; selection():string }
 interface Props {value:string;onChange:(text:string)=>void;readOnly:boolean;videoId:string;onSeek:(time:number)=>void;onReading?:(position:number)=>void}
 interface LinkSelection {from:number;to:number;label:string;href:string;left:number;top:number}
+function element<K extends keyof HTMLElementTagNameMap>(tag:K,className='',text=''){
+  const node=document.createElement(tag);node.className=className;node.textContent=text;return node;
+}
+function blockAttributes(dom:HTMLElement,from:number,to:number,selected:boolean){Object.assign(dom.dataset,{from:String(from),to:String(to),selected:String(selected)});}
 function scaffoldEnd(source:string){
   const marker='<!-- /tubejot:video-info -->',end=source.indexOf(marker);
   if(source.includes('<!-- tubejot:video-info -->')&&end>=0)return end+marker.length+(source.slice(end+marker.length).match(/^\n*/)?.[0].length||0);
@@ -20,18 +24,18 @@ function scaffoldEnd(source:string){
 class LinkWidget extends WidgetType {
   constructor(readonly label:string,readonly href:string,readonly from:number,readonly to:number){super();}
   eq(other:LinkWidget){return this.label===other.label&&this.href===other.href&&this.from===other.from&&this.to===other.to;}
-  toDOM(){const a=document.createElement('a');a.textContent=this.label;a.href=this.href;a.className=parseTime(this.label)!==null?'timestamp-chip':'note-link';a.dataset.from=String(this.from);a.dataset.to=String(this.to);a.target='_blank';a.rel='noopener noreferrer';return a;}
+  toDOM(){const a=element('a',parseTime(this.label)!==null?'timestamp-chip':'note-link',this.label);Object.assign(a,{href:this.href,target:'_blank',rel:'noopener noreferrer'});Object.assign(a.dataset,{from:String(this.from),to:String(this.to)});return a;}
   ignoreEvent(){return false;}
 }
 class ImageWidget extends WidgetType {
   constructor(readonly name:string,readonly id:string,readonly alt:string,readonly from:number,readonly to:number,readonly selected:boolean){super();}
   eq(other:ImageWidget){return this.name===other.name&&this.id===other.id&&this.alt===other.alt&&this.from===other.from&&this.to===other.to&&this.selected===other.selected;}
   toDOM(view:EditorView){
-    const figure=document.createElement('span');figure.className='note-image';figure.dataset.asset=this.name;figure.dataset.note=this.id;figure.dataset.from=String(this.from);figure.dataset.to=String(this.to);figure.dataset.selected=String(this.selected);figure.contentEditable='false';figure.setAttribute('role','img');figure.setAttribute('aria-label',this.alt||'Video screenshot');
+    const figure=element('span','note-image');figure.dataset.asset=this.name;figure.dataset.note=this.id;blockAttributes(figure,this.from,this.to,this.selected);figure.contentEditable='false';figure.setAttribute('role','img');figure.setAttribute('aria-label',this.alt||'Video screenshot');
     const img=document.createElement('img');img.alt=this.alt;img.draggable=false;figure.append(img);
     void getAsset(this.id,this.name).then(blob=>{if(!figure.isConnected)return;if(blob){img.onload=()=>view.requestMeasure();img.src=URL.createObjectURL(blob);img.dataset.objectUrl=img.src;}else img.alt='Screenshot file is missing. Reconnect your Vault or restore the attachment.';}).catch(()=>{img.alt='Screenshot unavailable. Reconnect your Vault.';});return figure;
   }
-  updateDOM(dom:HTMLElement){if(dom.dataset.asset!==this.name||dom.dataset.note!==this.id)return false;dom.dataset.from=String(this.from);dom.dataset.to=String(this.to);dom.dataset.selected=String(this.selected);const img=dom.querySelector('img');if(img)img.alt=this.alt;return true;}
+  updateDOM(dom:HTMLElement){if(dom.dataset.asset!==this.name||dom.dataset.note!==this.id)return false;blockAttributes(dom,this.from,this.to,this.selected);const img=dom.querySelector('img');if(img)img.alt=this.alt;return true;}
   ignoreEvent(){return false;}
   destroy(dom:HTMLElement){const url=dom.querySelector('img')?.dataset.objectUrl;if(url)URL.revokeObjectURL(url);}
 }
@@ -47,52 +51,55 @@ class TranscriptWidget extends WidgetType {
   constructor(readonly block:NonNullable<ReturnType<typeof transcriptBlock>>,readonly selected:boolean){super();}
   eq(other:TranscriptWidget){return this.block.from===other.block.from&&this.block.to===other.block.to&&this.block.source===other.block.source&&this.selected===other.selected;}
   toDOM(){
-    const root=document.createElement('div');root.className='note-excerpt';root.dataset.from=String(this.block.from);root.dataset.to=String(this.block.to);root.dataset.selected=String(this.selected);root.contentEditable='false';root.setAttribute('role','group');root.setAttribute('aria-label','Transcript range');
-    const header=document.createElement('div');header.className='md-quote md-callout';header.append('Transcript · ',new LinkWidget(this.block.label,this.block.href,this.block.linkFrom,this.block.linkTo).toDOM());root.append(header);
-    for(const text of this.block.source.split('\n').slice(1)){const row=document.createElement('div');row.className='md-quote';row.textContent=text.replace(/^>\s?/,'')||'\u00a0';root.append(row);}
+    const root=element('div','note-excerpt');blockAttributes(root,this.block.from,this.block.to,this.selected);root.contentEditable='false';root.setAttribute('role','group');root.setAttribute('aria-label','Transcript range');
+    const header=element('div','md-quote md-callout','Transcript · ');header.append(new LinkWidget(this.block.label,this.block.href,this.block.linkFrom,this.block.linkTo).toDOM());root.append(header);
+    for(const text of this.block.source.split('\n').slice(1))root.append(element('div','md-quote',text.replace(/^>\s?/,'')||'\u00a0'));
     return root;
   }
   updateDOM(dom:HTMLElement,_view:EditorView,previous:TranscriptWidget){if(this.block.from!==previous.block.from||this.block.to!==previous.block.to||this.block.source!==previous.block.source)return false;dom.dataset.selected=String(this.selected);return true;}
   ignoreEvent(){return false;}
 }
-class MetadataWidget extends WidgetType {toDOM(){const span=document.createElement('span');span.className='note-properties';span.textContent='Video properties';return span;}}
-class BulletWidget extends WidgetType {toDOM(){const span=document.createElement('span');span.textContent='•';span.className='note-bullet';return span;}}
-class RuleWidget extends WidgetType {toDOM(){const span=document.createElement('span');span.className='note-rule';return span;}}
+class TextWidget extends WidgetType {
+  constructor(readonly className:string,readonly text=''){super();}
+  toDOM(){return element('span',this.className,this.text);}
+}
 function livePreview(id:string){
   const decorations=(state:EditorState)=>{
     const ranges:Range<Decoration>[]=[],source=state.doc.toString(),prefixEnd=scaffoldEnd(source),selection=state.selection.main;
+    const replace=(from:number,to:number,widget?:WidgetType,block=false)=>ranges.push(Decoration.replace({widget,block,atomic:true}).range(from,to));
+    const lineStyle=(from:number,className:string,attributes?:Record<string,string>)=>ranges.push(Decoration.line({class:className,attributes}).range(from));
     let firstVisible=1,fenced=false;
-    if(prefixEnd){ranges.push(Decoration.replace({atomic:true}).range(0,prefixEnd));firstVisible=state.doc.lineAt(prefixEnd).number;}
+    if(prefixEnd){replace(0,prefixEnd);firstVisible=state.doc.lineAt(prefixEnd).number;}
     for(let n=firstVisible;n<=state.doc.lines;n++){
       const line=state.doc.line(n),text=line.text,lineFrom=n===firstVisible&&prefixEnd?0:line.from;
       if(n===1&&text==='---'){
         let end=2;while(end<=state.doc.lines&&state.doc.line(end).text!=='---')end++;
-        if(end<=state.doc.lines){ranges.push(Decoration.replace({widget:new MetadataWidget(),atomic:true}).range(0,state.doc.line(end).to));n=end;continue;}
+        if(end<=state.doc.lines){replace(0,state.doc.line(end).to,new TextWidget('note-properties','Video properties'));n=end;continue;}
       }
-      if(/^\s*(```|~~~)/.test(text)){fenced=!fenced;ranges.push(Decoration.line({class:'md-fence'}).range(lineFrom));continue;}
-      if(fenced){ranges.push(Decoration.line({class:'md-code-line'}).range(lineFrom));continue;}
+      if(/^\s*(```|~~~)/.test(text)){fenced=!fenced;lineStyle(lineFrom,'md-fence');continue;}
+      if(fenced){lineStyle(lineFrom,'md-code-line');continue;}
       const excerpt=transcriptBlock(state,n);
-      if(excerpt){ranges.push(Decoration.replace({widget:new TranscriptWidget(excerpt,selection.from===excerpt.from&&selection.to===excerpt.to),block:true,atomic:true}).range(excerpt.from,excerpt.to));n=excerpt.end;continue;}
+      if(excerpt){replace(excerpt.from,excerpt.to,new TranscriptWidget(excerpt,selection.from===excerpt.from&&selection.to===excerpt.to),true);n=excerpt.end;continue;}
       const heading=text.match(/^(#{1,6})\s+/);
       if(heading){
         const link=text.match(/\]\((https?:\/\/[^\s)]+)\)/)?.[1],seekTime=link&&videoId(link)===id?Number.parseFloat(new URL(link).searchParams.get('t')||'0'):NaN;
-        ranges.push(Decoration.line({class:`md-heading md-h${heading[1].length}`,attributes:Number.isFinite(seekTime)?{'data-seek':String(seekTime)}:{}}).range(lineFrom));
-        ranges.push(Decoration.replace({atomic:true}).range(line.from,line.from+heading[0].length));
+        lineStyle(lineFrom,`md-heading md-h${heading[1].length}`,Number.isFinite(seekTime)?{'data-seek':String(seekTime)}:{});
+        replace(line.from,line.from+heading[0].length);
         if(Number.isFinite(seekTime)){
           const linked=text.match(/\[[^\]]+\]\(https?:\/\/[^\s)]+\)/),start=linked?line.from+linked.index!+linked[0].length:line.to;
           if(start<line.to)ranges.push(Decoration.mark({tagName:'a',class:'chapter-note-link',attributes:{href:link!,'data-chapter-time':String(seekTime)}}).range(start,line.to));
         }
       }
       const quote=text.match(/^>\s*(?:\[!quote\]\s*)?/);
-      if(quote){ranges.push(Decoration.line({class:/\[!quote\]/.test(text)?'md-quote md-callout':'md-quote'}).range(lineFrom));ranges.push(Decoration.replace({atomic:true}).range(line.from,line.from+quote[0].length));}
+      if(quote){lineStyle(lineFrom,/\[!quote\]/.test(text)?'md-quote md-callout':'md-quote');replace(line.from,line.from+quote[0].length);}
       const bullet=text.match(/^\s*[-*+]\s+/);
-      if(bullet)ranges.push(Decoration.replace({widget:new BulletWidget(),atomic:true}).range(line.from,line.from+bullet[0].length));
-      if(/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(text)){ranges.push(Decoration.replace({widget:new RuleWidget(),atomic:true}).range(line.from,line.to));continue;}
+      if(bullet)replace(line.from,line.from+bullet[0].length,new TextWidget('note-bullet','•'));
+      if(/^\s*(?:---+|\*\*\*+|___+)\s*$/.test(text)){replace(line.from,line.to,new TextWidget('note-rule'));continue;}
       const covered:{from:number;to:number}[]=[];
       for(const match of text.matchAll(/!\[([^\]]*)\]\(tubejot-assets\/([^\s)]+)\)|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g)){
         const from=line.from+match.index!,to=from+match[0].length;
-        if(match[2])ranges.push(Decoration.replace({widget:new ImageWidget(match[2],id,match[1],from,to,selection.from===from&&selection.to===to),atomic:true}).range(from,to));
-        else ranges.push(Decoration.replace({widget:new LinkWidget(match[3],match[4],from,to),atomic:true}).range(from,to));
+        if(match[2])replace(from,to,new ImageWidget(match[2],id,match[1],from,to,selection.from===from&&selection.to===to));
+        else replace(from,to,new LinkWidget(match[3],match[4],from,to));
         covered.push({from,to});
       }
       for(const match of text.matchAll(/(==|\*\*|~~|`|\*)([^\n]+?)\1/g)){
@@ -120,9 +127,8 @@ export const MarkdownEditor=forwardRef<EditorHandle,Props>(function MarkdownEdit
         if(current.current.readOnly)return false;
         const selection=e.state.selection.main,line=e.state.doc.lineAt(selection.to);
         const excerpt=transcriptBlock(e.state,e.state.doc.lineAt(selection.from).number);
-        if(excerpt&&selection.from===excerpt.from&&selection.to===excerpt.to){const pos=excerpt.to;e.dispatch({changes:{from:pos,insert:'\n\n'},selection:{anchor:pos+2},scrollIntoView:true});return true;}
-        if(/^#{1,6}\s/.test(line.text)||/^!\[.*\]\(tubejot-assets\//.test(line.text)){
-          const pos=line.to;e.dispatch({changes:{from:pos,insert:'\n\n'},selection:{anchor:pos+2},scrollIntoView:true});return true;
+        if((excerpt&&selection.from===excerpt.from&&selection.to===excerpt.to)||(/^#{1,6}\s/.test(line.text)||/^!\[.*\]\(tubejot-assets\//.test(line.text))){
+          const pos=excerpt&&selection.from===excerpt.from&&selection.to===excerpt.to?excerpt.to:line.to;e.dispatch({changes:{from:pos,insert:'\n\n'},selection:{anchor:pos+2},scrollIntoView:true});return true;
         }
         return false;
       }},...defaultKeymap,...historyKeymap,indentWithTab]),EditorView.lineWrapping,

@@ -16,7 +16,7 @@ import { capture } from './services/screenshot';
 import { exportToFolder, readNote, storeAsset } from './storage/notes';
 import { put } from './storage/db';
 import { download, excerptMarkdown, filename, headings, initialNote, timestampLink, time, videoId, watchUrl } from './utils';
-import { demoNote, demoOverview, demoTranscript, demoTranslations, demoVideo } from './demo';
+import { demoNote, demoTranslations, demoVideo } from './demo';
 
 const parameters=new URLSearchParams(location.search);
 const sidebar=location.pathname.endsWith('sidepanel.html')||parameters.get('view')==='sidebar';
@@ -36,13 +36,13 @@ export function App(){
     }catch(e){if(!cancelled)setError((e as Error).message);}finally{if(!cancelled)setLoading(false);}})();return()=>{cancelled=true;};
   },[]);
   useEffect(()=>{if(!sidebar||!isExtension()||video)return;const receive=(message:{type:string;video:Video;tabId:number;language?:Language})=>{if(message.type==='TUBEJOT_ACTIVE_VIDEO'&&message.video?.id){if(message.language){parameters.set('lang',message.language);void chrome.storage.session.remove('tubejot:handoff');}setVideo(message.video);setSourceTab(message.tabId);void put(`video:${message.video.id}`,message.video);}};chrome.runtime.onMessage.addListener(receive);return()=>chrome.runtime.onMessage.removeListener(receive);},[video]);
-  if(video)return <Workspace key={`${video.id}:${demo}`} video={video} demo={demo} sourceTab={sourceTab} settings={settings} onSettings={setSettings} onVideoSwitch={(next,tab)=>{setVideo(next);setSourceTab(tab);setDemo(false);}} onHome={()=>{setVideo(null);setDemo(false);parameters.delete('v');parameters.delete('demo');history.replaceState(null,'',location.pathname);}}/>;
+  if(video)return <Workspace key={`${video.id}:${demo}`} video={video} demo={demo} sourceTab={sourceTab} settings={settings} onSettings={setSettings} onVideoSwitch={(next,tab)=>{setVideo(next);setSourceTab(tab);setDemo(false);}}/>;
   if(sidebar&&isExtension())return <div className="sidebar-connection"><header><Brand/><IconButton label="API services" onClick={()=>setSettingScreen('services')}><SettingsIcon size={18}/></IconButton></header><main>{loading?<><LoaderCircle className="spinning" size={22}/><h1>Connecting to YouTube…</h1><p>Detecting the video in your current tab.</p></>:<><Youtube size={28}/><h1>Open a YouTube video</h1><p>{error||'TubeJot automatically loads the current video, its transcript and overview.'}</p><button className="secondary" onClick={()=>{setLoading(true);void activeYouTubeVideo().then(connected=>{if(connected){setVideo(connected.video);setSourceTab(connected.tabId);}else setError('Select a YouTube video tab, then try again.');}).catch(e=>setError(e.message)).finally(()=>setLoading(false));}}>Retry connection</button></>}</main>{settingScreen&&<SettingsDialog initialScreen={settingScreen} settings={settings} onSettings={setSettings} onClose={()=>setSettingScreen(null)} video={demoVideo} mode={{mode:'local'}} markdown="" lease={()=>null} flush={async()=>true} onStorageChange={async()=>{}}/>}</div>;
   if(loading)return <div className="sidebar-connection"><main><LoaderCircle className="spinning" size={22}/><h1>Opening your notebook…</h1></main></div>;
   return <div className={`welcome ${sidebar?'sidebar-welcome':''}`}><header className="app-header"><Brand/><span className="header-tagline">A little space for big ideas.</span></header><main className="welcome-main"><div className="welcome-illustration"><BookOpen size={57} strokeWidth={1.1}/><span><Play size={20} fill="currentColor"/></span></div><p className="welcome-kicker">Your video notebook</p><h1>Watch with intention.<br/>Keep what stays with you.</h1><p className="welcome-description">A quiet space for your notes, the words worth saving,<br className="desktop-only"/> and the moments you want to come back to.</p><form className="video-form" onSubmit={e=>{e.preventDefault();void load(input);}}><Youtube size={22}/><input aria-label="YouTube video URL" placeholder="Paste a YouTube link to begin…" value={input} onChange={e=>setInput(e.target.value)}/><button className="primary" disabled={loading||!input.trim()}>{loading?<LoaderCircle size={18} className="spinning"/>:<ArrowUpRight size={19}/>}<span>Open video</span></button></form>{error&&<p className="form-error" role="alert">{error}</p>}<button className="demo-link" onClick={()=>{setDemo(true);setVideo(demoVideo);parameters.set('demo','1');history.replaceState(null,'',`${location.pathname}?${parameters}`);}}>Take a look around with a sample video <ArrowUpRight size={14}/></button><div className="welcome-features"><span><FileText size={16}/>Your notes, in Markdown</span><span><Clock3 size={16}/>Every moment, one click away</span><span><FolderSync size={16}/>At home in your Vault</span></div></main><footer className="welcome-footer"><span>Watch. Think. Keep.</span><button className="text-button" onClick={()=>setSettingScreen('services')}><Settings2 size={15}/>Set up API services</button></footer>{settingScreen&&<SettingsDialog initialScreen={settingScreen} settings={settings} onSettings={setSettings} onClose={()=>setSettingScreen(null)} video={demoVideo} mode={{mode:'local'}} markdown="" lease={()=>null} flush={async()=>true} onStorageChange={async()=>{}}/>}</div>;
 }
 
-function Workspace({video,demo,sourceTab,settings,onSettings,onHome,onVideoSwitch}:{video:Video;demo:boolean;sourceTab?:number;settings:Settings;onSettings:(s:Settings)=>void;onHome:()=>void;onVideoSwitch:(video:Video,tab:number)=>void}){
+function Workspace({video,demo,sourceTab,settings,onSettings,onVideoSwitch}:{video:Video;demo:boolean;sourceTab?:number;settings:Settings;onSettings:(s:Settings)=>void;onVideoSwitch:(video:Video,tab:number)=>void}){
   const preferredLanguage=parameters.get('lang')||localStorage.getItem('tubejot-language')||'original';
   const [language,setLanguageState]=useState<Language>((['original','zh','bilingual'].includes(preferredLanguage)?preferredLanguage:'original') as Language);
   const setLanguage=(value:Language)=>{setLanguageState(value);parameters.set('lang',value);localStorage.setItem('tubejot-language',value);};
@@ -55,15 +55,14 @@ function Workspace({video,demo,sourceTab,settings,onSettings,onHome,onVideoSwitc
   const toggleTranscript=()=>{const open=!transcriptOpen;setTranscriptOpen(open);if(!wideWatch)setTab(open?'Transcript':'Notes');};
   const {transcript,overview,tBusy,oBusy,tError,oError,loadTranscript:getTranscript,loadOverview:getOverview}=useVideoContent(video,settings,demo);
   const [translations,setTranslations]=useState<Record<string,string>>(demo?demoTranslations:{}),[overviewTranslations,setOverviewTranslations]=useState<Record<string,string>>(demo?demoTranslations:{});
-  const [translationBusy,setTranslationBusy]=useState(false);
   const editor=useRef<EditorHandle>(null),toastTimer=useRef<ReturnType<typeof setTimeout>|undefined>(undefined);
   const player=usePlayer(video,sidebar,demo,sourceTab);
   const notify=(message:string)=>{setToast(message);clearTimeout(toastTimer.current);toastTimer.current=setTimeout(()=>setToast(''),6000);};
   const run=(work:()=>Promise<unknown>)=>void work().catch(e=>notify((e as Error).message));
   useEffect(()=>{
     if(demo||language==='original'||!transcript)return;
-    let cancelled=false;setTranslationBusy(true);
-    void content.translate(video.id,transcript.version,transcript.segments.map(s=>({id:s.id,text:s.text})),video.title,values=>{if(!cancelled)setTranslations(values);}).catch(e=>{if(!cancelled)notify(`Translation: ${e.message}`);}).finally(()=>{if(!cancelled)setTranslationBusy(false);});
+    let cancelled=false;
+    void content.translate(video.id,transcript.version,transcript.segments.map(s=>({id:s.id,text:s.text})),video.title,values=>{if(!cancelled)setTranslations(values);}).catch(e=>{if(!cancelled)notify(`Translation: ${e.message}`);});
     return()=>{cancelled=true;};
   },[demo,language,transcript?.version,settings.translationApiKey,settings.translationModel,settings.translationBaseUrl,settings.aiApiKey]);
   useEffect(()=>{
@@ -117,7 +116,6 @@ function Workspace({video,demo,sourceTab,settings,onSettings,onHome,onVideoSwitc
       try{await chrome.tabs.update(current,{url});}catch(error){await note.takeover();throw error;}
     }
   };
-  const home=()=>run(async()=>{if(await note.flush())onHome();else throw new Error('Save or resolve your changes before opening another video.');});
   const left=<Overview overview={visibleOverview} translations={overviewTranslations} language={language} time={player.time} visible={sidebar?tab==='Overview':splitOverview||tab==='Overview'} title={splitOverview?'Overview':'Chapters'} seek={seek} busy={oBusy} error={oError} refresh={()=>void getOverview(true)}/>;
   const right=<Transcript segments={transcript?.segments||[]} translations={translations} language={language} time={player.time} seek={seek} visible={sidebar?tab==='Transcript':wideWatch?transcriptOpen:tab==='Transcript'} follow={follow} setFollow={setFollow} refresh={()=>void getTranscript(true)} busy={tBusy} error={tError}/>;
   const languageControl=<div className="language-control" role="group" aria-label="Content language">{([['original','Original'],['zh','Chinese'],['bilingual','Bilingual']] as const).map(([key,label])=><button key={key} aria-pressed={language===key} onClick={()=>setLanguage(key)}>{sidebar?({original:"Original",zh:"中文",bilingual:"双语"}[key]):label}</button>)}</div>;
