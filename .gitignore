@@ -1,0 +1,16 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+*.tsbuildinfo
+*.log
+.env*
+recovery/
+
+# Local builds, personal diagnostics and validation records
+TubeJot-extension.zip
+diagnostics/
+docs/*
+!docs/THIRD_PARTY.md
+scripts/compare-watch.mjs
+scripts/inspect-design.mjs

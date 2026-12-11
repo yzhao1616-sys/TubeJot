@@ -1,0 +1,98 @@
+/* Chapter cards follow the supplied Overview reference. Keep transcript text
+   styling separate so the chapter title and summary have their own hierarchy. */
+.app .overview-panel {
+  --chapter-title-size: 16px;
+  --chapter-summary-size: 14px;
+  --chapter-time-width: 54px;
+  --chapter-card-padding: 15px;
+  --chapter-card-gap: 13px;
+  --chapter-card-line: #e4e4e1;
+}
+.app .overview-panel .reading-title { min-height: auto; padding: 0 3px 20px; }
+.app .overview-panel .reading-title h2 { font-size: 23px; font-weight: 700; color: #232528; }
+.app .overview-panel .chapter-list { padding: 3px 3px 16px; scrollbar-gutter: stable; }
+.app .overview-panel .chapter-item {
+  display: grid;
+  grid-template-columns: var(--chapter-time-width) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--chapter-card-gap);
+  padding: var(--chapter-card-padding);
+  margin: 0 0 14px;
+  border: 1px solid var(--chapter-card-line);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: none;
+  color: #232528;
+}
+.app .overview-panel .chapter-item:hover { border-color: #dfb2a4; background: #fff; }
+.app .overview-panel .chapter-item[aria-current=true] { border-color: #c4563b; box-shadow: 0 2px 3px #2325280a; }
+.app .overview-panel .chapter-item:focus-visible { outline: 2px solid #c4563b; outline-offset: 2px; }
+.app .overview-panel .chapter-marker { display: block; padding: 0; }
+.app .overview-panel .chapter-marker:after { display: none; }
+.app .overview-panel .chapter-marker time {
+  display: block;
+  width: 100%;
+  padding: 8px 5px;
+  border-radius: 13px;
+  background: #f7e8e2;
+  font: 400 13px/1.4 ui-monospace, SFMono-Regular, Consolas, monospace;
+  color: #a9432d;
+  text-align: center;
+  white-space: nowrap;
+}
+.app .overview-panel .chapter-content .chapter-title,
+.app .overview-panel .chapter-item[aria-current=true] .chapter-title {
+  display: block;
+  margin: 2px 0 0;
+  font-size: var(--chapter-title-size);
+  font-weight: 700;
+  line-height: 1.45;
+  color: #232528;
+  overflow-wrap: anywhere;
+}
+.app .overview-panel .chapter-title .original-text,
+.app .overview-panel .chapter-title .translated-text { font-size: 1em; color: inherit; }
+.app .overview-panel .chapter-title .original-text + .translated-text {
+  margin-top: 8px;
+  padding-top: 9px;
+  border-top: 1px solid var(--chapter-card-line);
+}
+.app .overview-panel .chapter-summary {
+  display: block;
+  margin-top: 8px;
+  font-size: var(--chapter-summary-size);
+  font-weight: 400;
+  line-height: 1.5;
+  color: #6e7378;
+  overflow-wrap: anywhere;
+}
+.app .overview-panel .chapter-summary .original-text,
+.app .overview-panel .chapter-summary .translated-text { font-size: 1em; color: inherit; }
+.app .overview-panel .chapter-summary .original-text + .translated-text {
+  margin-top: 8px;
+  padding-top: 9px;
+  border-top: 1px solid var(--chapter-card-line);
+}
+.app .overview-panel .translated-text.pending { color: #6e7378; font-size: .85em; font-weight: 400; }
+
+.app.sidebar-view.tab-overview .left-column { padding: 24px clamp(13px, 3.8vw, 27px) 0; background: #faf9f6; }
+.app.sidebar-view .overview-panel {
+  --chapter-title-size: clamp(18px, 3vw, 22px);
+  --chapter-summary-size: clamp(16px, 2.75vw, 20px);
+  --chapter-time-width: clamp(56px, 9.6vw, 69px);
+  --chapter-card-padding: clamp(16px, 3.2vw, 22px);
+  --chapter-card-gap: clamp(12px, 2.5vw, 18px);
+}
+.app.sidebar-view .overview-panel .reading-title h2 { font-size: clamp(24px, 4vw, 30px); font-weight: 700; }
+.app.sidebar-view .overview-panel .chapter-marker time { font-size: clamp(13px, 2.1vw, 15px); }
+@media (max-width: 1100px) {
+  .app.full-view .overview-panel {
+    --chapter-title-size: clamp(18px, 2.5vw, 22px);
+    --chapter-summary-size: clamp(16px, 2.2vw, 20px);
+    --chapter-time-width: clamp(56px, 8vw, 69px);
+    --chapter-card-padding: clamp(16px, 2.5vw, 22px);
+  }
+}
+@media (max-width: 390px) {
+  .app .overview-panel .chapter-item { --chapter-card-padding: 13px; --chapter-card-gap: 10px; --chapter-time-width: 50px; }
+}
