@@ -49,3 +49,47 @@ test('chapter cards retain click-to-seek and the current chapter indicator',asyn
   await page.getByRole('button',{name:'Overview',exact:true}).click();const chapters=page.locator('.chapter-item');
   await expect(chapters.first()).toHaveAttribute('aria-current','true');await chapters.nth(1).click();await expect(chapters.nth(1)).toHaveAttribute('aria-current','true');await expect(chapters.first()).toHaveAttribute('aria-current','false');
 });
+
+test('New Tab keeps both titles together and separates adjacent bilingual chapters', async ({page}) => {
+  await page.goto('/?demo=1&lang=bilingual');
+  const overview = page.locator('.left-column .overview-panel');
+  const rows = overview.locator('.chapter-item');
+  const second = rows.nth(1);
+  const third = rows.nth(2);
+  await expect(second.locator('.chapter-title .translated-text')).toHaveText('神经网络的层');
+  // Long videos use HH:MM:SS even for early chapters.
+  await rows.locator('time').evaluateAll(times => {
+    for (const time of times) time.textContent = '00:' + time.textContent!.padStart(5, '0');
+  });
+  for (const width of [1240, 1440, 1700]) {
+    await page.setViewportSize({width, height: 900});
+    const layout = await second.evaluate(row => {
+      const original = row.querySelector('.chapter-title .original-text')!;
+      const translation = row.querySelector('.chapter-title .translated-text')!;
+      const time = row.querySelector('time')!;
+      return {
+        pairGap: translation.getBoundingClientRect().top - original.getBoundingClientRect().bottom,
+        chapterGap: row.nextElementSibling!.querySelector('.chapter-title')!.getBoundingClientRect().top - translation.getBoundingClientRect().bottom,
+        emphasis: Number(getComputedStyle(original).fontWeight) > Number(getComputedStyle(translation).fontWeight),
+        timeFits: time.scrollWidth <= time.clientWidth && row.scrollWidth <= row.clientWidth,
+      };
+    });
+    expect(layout.pairGap).toBeGreaterThanOrEqual(0);
+    expect(layout.pairGap).toBeLessThanOrEqual(3);
+    expect(layout.chapterGap).toBeGreaterThanOrEqual(16);
+    expect(layout.emphasis).toBe(true);
+    expect(layout.timeFits).toBe(true);
+    await expect(second.locator('.chapter-title .translated-text')).toHaveCSS('border-top-width','0px');
+    await expect(third).toHaveCSS('border-top-width','1px');
+  }
+  await third.click();
+  await expect(third).toHaveAttribute('aria-current','true');
+  await expect(third.locator('.chapter-summary .translated-text')).toBeVisible();
+  await expect(rows.first().locator('.chapter-summary')).toBeHidden();
+  await overview.screenshot({path:'test-results/newtab-bilingual.png'});
+  await page.getByRole('button',{name:'Original',exact:true}).click();
+  await expect(overview.locator('.translated-text')).toHaveCount(0);
+  await page.getByRole('button',{name:'Chinese',exact:true}).click();
+  await expect(overview.locator('.original-text')).toHaveCount(0);
+  await expect(second.locator('.chapter-title')).toHaveText('神经网络的层');
+});
