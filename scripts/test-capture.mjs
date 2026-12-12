@@ -26,6 +26,14 @@ try{
   const rules=await worker.evaluate(()=>chrome.declarativeNetRequest.getSessionRules());assert.ok(rules.some(rule=>rule.action.requestHeaders?.some(h=>h.header==='referer'&&h.value===`https://${id}/`)));result.checks.push('YouTube identity header session rule installed and scoped to the workspace tab embed request.');
   const rect=await page.locator('iframe[title="YouTube video player"]').boundingBox();
   await page.getByRole('button',{name:'Screenshot',exact:true}).click();await page.getByText('Screenshot inserted',{exact:true}).waitFor();
+  const shot=page.locator('.cm-content .note-image img').last();
+  await shot.evaluate(img=>img.decode());
+  const gap=await shot.evaluate(img=>{
+    const stamp=img.closest('.cm-line').nextElementSibling.querySelector('a.timestamp-chip');
+    return stamp?.getBoundingClientRect().top-img.getBoundingClientRect().bottom;
+  });
+  assert.ok(gap>=2&&gap<=8,'Expected a timestamp beside the screenshot bottom, got '+gap+'px');
+  result.checks.push('Newly captured screenshot and linked timestamp have a '+gap+'px gap.');
   const bytes=await page.evaluate(async()=>{const r=indexedDB.open('tubejot');const d=await new Promise(resolve=>{r.onsuccess=()=>resolve(r.result);});const assets=await new Promise(resolve=>{const q=d.transaction('assets').objectStore('assets').getAll();q.onsuccess=()=>resolve(q.result);});d.close();return Array.from(new Uint8Array(await assets[0].blob.arrayBuffer()));});
   const png=Buffer.from(bytes);assert.equal(png.readUInt32BE(16),Math.round(rect.width));assert.equal(png.readUInt32BE(20),Math.round(rect.height));await fs.writeFile(path.join(output,'newtab-cropped.png'),png);result.checks.push('New Tab: production Screenshot button captured, cropped, stored a real PNG, and inserted Markdown + timestamp. Pixel dimensions match the player.');
   console.log('New-tab capture passed');

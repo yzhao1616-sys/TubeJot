@@ -17,3 +17,11 @@
 & input { width:100%; border:1px solid #e7ded2; padding:5px 7px; border-radius:5px; background:white; }
 & form>div { display:flex; gap:12px; justify-content:flex-end; }
 & p { color:#ab492f; font-size:12px; } }
+
+.cm-line.screenshot-with-time .note-image {
+  display:inline-block;
+  padding-bottom:0;
+  margin-bottom:4px;
+}
+.cm-line.screenshot-with-time:has(+ .screenshot-spacer) .note-image { margin-bottom:0; }
+.cm-line.screenshot-spacer { line-height:4px; }

@@ -6,7 +6,7 @@ import { GFM } from '@lezer/markdown';
 import { languages } from '@codemirror/language-data';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { getAsset } from '../storage/notes';
-import { parseTime, videoId } from '../utils';
+import { parseTime, timestampLink, videoId } from '../utils';
 import './MarkdownEditor.css';
 
 export interface EditorHandle { insert(text:string, fallback?:number):void; highlight():void; scrollTo(position:number):void; selection():string }
@@ -78,6 +78,16 @@ function livePreview(id:string){
       }
       if(/^\s*(```|~~~)/.test(text)){fenced=!fenced;lineStyle(lineFrom,'md-fence');continue;}
       if(fenced){lineStyle(lineFrom,'md-code-line');continue;}
+      // Older captures put a blank line before the timestamp. Keep its source editable.
+      const frame=text.match(/^!\[Video frame at ([\d:]+)\]\(tubejot-assets\/[\w.-]+\)$/);
+      if(frame&&n<state.doc.lines){
+        const next=state.doc.line(n+1),stamp=next.text?n+1:n+2;
+        const seconds=parseTime(frame[1]);
+        if(seconds!==null&&stamp<=state.doc.lines&&state.doc.line(stamp).text===timestampLink(id,seconds)){
+          lineStyle(lineFrom,'screenshot-with-time');
+          if(!next.text)lineStyle(next.from,'screenshot-spacer');
+        }
+      }
       const excerpt=transcriptBlock(state,n);
       if(excerpt){replace(excerpt.from,excerpt.to,new TranscriptWidget(excerpt,selection.from===excerpt.from&&selection.to===excerpt.to),true);n=excerpt.end;continue;}
       const heading=text.match(/^(#{1,6})\s+/);

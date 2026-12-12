@@ -80,3 +80,23 @@ test('a draft from an older failed Vault save remains recoverable and can be sav
  await page.goto('/?demo=1');await page.getByRole('button',{name:'Restore draft',exact:true}).click();await expect.poll(()=>saved(page)).toContain('My earlier unsaved work.');await page.reload();await expect(page.getByRole('textbox',{name:'Note editor'})).toContainText('My earlier unsaved work.');
  const remote=await page.evaluate(async()=>{const root=await navigator.storage.getDirectory();return(await(await root.getFileHandle('legacy-note.md')).getFile()).text();});expect(remote).toBe('Existing remote note.');
 });
+
+for(const sidebar of [false,true])for(const legacy of [false,true]){
+ test(`screenshot timestamp stays close and clickable in ${sidebar?'sidebar':'workspace'} (${legacy?'legacy':'new'})`,async({page})=>{
+  if(sidebar)await page.setViewportSize({width:430,height:900});
+  const image='![Video frame at 0:05](tubejot-assets/fixture.svg)';
+  const link=`[0:05](https://www.youtube.com/watch?v=${id}&t=5s)`;
+  const markdown=image+(legacy?'\n\n':'\n')+link+'\n\nFollowing paragraph';
+  await seed(page,markdown,sidebar);
+  const editor=page.getByRole('textbox',{name:'Note editor'});
+  const stamp=editor.getByRole('link',{name:'0:05',exact:true});
+  await expect(editor.locator('.note-image img')).toHaveJSProperty('naturalWidth',480);
+  const gap=await editor.evaluate(root=>root.querySelector('.timestamp-chip')!.getBoundingClientRect().top-root.querySelector('.note-image img')!.getBoundingClientRect().bottom);
+  console.log('Screenshot gap:',gap);
+  expect(gap).toBeGreaterThanOrEqual(2);
+  expect(gap).toBeLessThanOrEqual(8);
+  await stamp.click();
+  await expect(page.getByRole('dialog',{name:'Link'})).toBeVisible();
+  expect(await saved(page)).toBe(markdown);
+ });
+}
