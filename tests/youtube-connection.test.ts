@@ -12,5 +12,14 @@ it('waits for a loading YouTube document instead of injecting against an unloadi
  const c=chromeFor('https://www.youtube.com/watch?v=aircAruvnKk','loading');await expect(sourceCommand(7,'state','aircAruvnKk')).rejects.toThrow(SOURCE_LOADING);expect(c.scripting.executeScript).not.toHaveBeenCalled();
 });
 it('reconnects an already loaded YouTube page with a missing content script',async()=>{
- const c=chromeFor('https://www.youtube.com/watch?v=aircAruvnKk');c.tabs.sendMessage.mockResolvedValueOnce(undefined).mockResolvedValueOnce({video:{id:'aircAruvnKk'},time:37});expect(await sourceCommand(7,'state','aircAruvnKk')).toMatchObject({time:37});expect(c.scripting.executeScript).toHaveBeenCalledTimes(2);
+ const c=chromeFor('https://www.youtube.com/watch?v=aircAruvnKk');
+ c.scripting.executeScript.mockResolvedValueOnce([{result:{video:{id:'aircAruvnKk'},time:37}}]);
+ expect(await sourceCommand(7,'state','aircAruvnKk')).toMatchObject({time:37});
+ expect(c.scripting.executeScript).toHaveBeenCalledTimes(1);
+ expect(c.tabs.sendMessage).not.toHaveBeenCalled();
+});
+it('never sends a command to another video',async()=>{
+ const c=chromeFor('https://www.youtube.com/watch?v=aircAruvnKk');
+ await expect(sourceCommand(7,'seek','LPZh9BOjkQs',25)).rejects.toThrow('different video');
+ expect(c.scripting.executeScript).not.toHaveBeenCalled();
 });

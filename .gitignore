@@ -17,3 +17,4 @@ scripts/compare-watch.mjs
 scripts/inspect-design.mjs
 
 !docs/REFACTOR-0.2.22.md
+!docs/REFACTOR-LOGIC.md

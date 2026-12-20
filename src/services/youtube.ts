@@ -1,47 +1,57 @@
 // Player metadata adapter based on YouTube Digest getPlayerVideoDetails (MIT).
 // The pinned implementation lives in ./digest; its MIT license is retained in vendor/youtube-digest.
-import type {Chapter,Video} from '../models';
-import {videoId} from '../utils';
-export interface PlayerSnapshot {video:Video;time:number;playing:boolean;rect:{x:number;y:number;width:number;height:number}|null;viewport:{width:number;height:number};url:string;error?:string}
-export function nativeChapters(description:string):Chapter[]{
-  return [...description.matchAll(/(?:^|\n)\s*((?:\d+:)?\d+:[0-5]\d)\s+([^\n]+)/g)].map(m=>({title:m[2].trim().replace(/^[-–—|:]\s*/,''),timestamp:m[1],timestampSeconds:m[1].split(':').reduce((a,n)=>a*60+Number(n),0),summary:''}));
+import type {Video} from '../models';
+import {ensure,videoId,seconds} from '../utils';
+export function nativeChapters(description:string){
+  return [...description.matchAll(/(?:^|\n)\s*((?:\d+:)?\d+:[0-5]\d)\s+([^\n]+)/g)].map(m=>({title:m[2].trim().replace(/^[-–—|:]\s*/,''),timestamp:m[1],timestampSeconds:seconds(m[1]),summary:''}));
 }
-const connecting=new Map<number,Promise<void>>();
+
 export const SOURCE_LOADING='The source video is loading.';
-export async function sourceCommand(tabId:number,action:string,expectedId?:string,time?:number):Promise<PlayerSnapshot>{
-  const tab=await chrome.tabs.get(tabId);
-  if(!videoId(tab.url||''))throw new Error(tab.status==='loading'||tab.url?.startsWith(chrome.runtime.getURL('index.html'))?SOURCE_LOADING:'Open a YouTube video to connect the player.');
-  const message={type:'TUBEJOT_PLAYER',action,videoId:expectedId,time};
-  const send=async()=>{const response=await chrome.tabs.sendMessage(tabId,message);if(!response)throw new Error('Could not establish connection. Receiving end does not exist.');return response;};
-  try{return await send();}catch(error){
-    if(tab.status==='loading')throw new Error(SOURCE_LOADING);
-    if(!/Receiving end does not exist|Could not establish connection|message port closed/i.test((error as Error).message))throw error;
-    // Existing YouTube tabs have no content script after installing/reloading an
-    // unpacked extension. Reconnect them without making the user reload the page.
-    let pending=connecting.get(tabId);
-    if(!pending){pending=(async()=>{
-      await chrome.scripting.executeScript({target:{tabId},func:()=>{const bridge=globalThis as typeof globalThis&{__tubejotBridgeInstalled?:boolean;__tubejotDisposeBridge?:()=>void};try{bridge.__tubejotDisposeBridge?.();}finally{bridge.__tubejotBridgeInstalled=false;}}});
-      await chrome.scripting.executeScript({target:{tabId},files:['content.js']});
-    })().finally(()=>connecting.delete(tabId));connecting.set(tabId,pending);}
-    await pending;return send();
+
+// Serialized by Chrome. Never keep listeners or references to the extension in a watch document.
+export function pageCommand(url:string,id:string,action:string,time:number|null){
+  if(location.href!==url)return null;
+  const video=document.querySelector<HTMLVideoElement>('video.html5-main-video')||document.querySelector('video');
+  if(video){
+    if(action==='seek'&&time!==null&&Number.isFinite(time))video.currentTime=Math.max(0,time);
+    if(action==='play')void video.play().catch(()=>{});
+    if(action==='pause')video.pause();
   }
+  const duration=video?.duration||0;
+  const state={time:video?.currentTime||0,playing:!!video&&!video.paused,duration,
+    rect:video?.getBoundingClientRect().toJSON()??null,viewport:{width:innerWidth,height:innerHeight}};
+  if(action!=='identify')return {...state,video:{id,duration}};
+  const player=document.getElementById('movie_player') as HTMLElement&{getPlayerResponse?():{videoDetails?:Record<string,string>}};
+  const text=(selector:string)=>document.querySelector(selector)?.textContent?.trim();
+  let details;
+  try{details=player?.getPlayerResponse?.()?.videoDetails;}catch{/* DOM fallback during navigation */}
+  if(details?.videoId!==id)details=undefined;
+  return {...state,video:{id,duration:Number(details?.lengthSeconds)||duration,title:details?.title||text('h1.ytd-watch-metadata')||document.title.replace(/ - YouTube$/,''),
+    author:details?.author||text('#channel-name a')||'',
+    description:details?.shortDescription||document.querySelector<HTMLElement>('#description-inline-expander')?.innerText?.trim()||''}};
 }
-export async function identifySource(tabId:number):Promise<PlayerSnapshot|null>{
-  const tab=await chrome.tabs.get(tabId);const id=tab.url?videoId(tab.url):null;if(!id)return null;
-  let snapshot:PlayerSnapshot|undefined;
-  try{snapshot=await sourceCommand(tabId,'state',id);}catch{/* URL identity still lets Notes and captions load while the player renders. */}
-  const fallback:Video={id,title:snapshot?.video.title||'Loading video…',author:snapshot?.video.author||'',description:snapshot?.video.description||'',duration:snapshot?.video.duration||0};
-  // Adapted from Digest getPlayerVideoDetails: canonical player data takes
-  // precedence over truncated descriptions / playlist-owner DOM labels.
-  try{
-    const results=await chrome.scripting.executeScript({target:{tabId},world:'MAIN',func:()=>{
-      const player=document.getElementById('movie_player') as HTMLElement&{getPlayerResponse?:()=>{videoDetails?:{videoId?:string;title?:string;author?:string;shortDescription?:string;lengthSeconds?:string}}};
-      const details=player?.getPlayerResponse?.()?.videoDetails;
-      return details?{id:details.videoId,title:details.title,author:details.author,description:details.shortDescription,duration:Number(details.lengthSeconds)||0}:null;
-    }});
-    const details=results[0]?.result;
-    if(details?.id===id){fallback.title=details.title||fallback.title;fallback.author=details.author||fallback.author;fallback.description=details.description||fallback.description;fallback.duration=details.duration||fallback.duration;}
-  }catch{/* A page in navigation can deny MAIN access; the next detection retries. */}
-  fallback.nativeChapters=nativeChapters(fallback.description);
-  return {...snapshot,video:fallback,time:snapshot?.time||0,playing:snapshot?.playing||false,rect:snapshot?.rect||null,viewport:snapshot?.viewport||{width:0,height:0},url:tab.url!};
+
+async function execute(tabId:number,url:string,id:string,action:string,time?:number){
+  const [response]=await chrome.scripting.executeScript({
+    target:{tabId},world:action==='identify'?'MAIN':'ISOLATED',func:pageCommand,args:[url,id,action,time??null]
+  });
+  ensure(response?.result,SOURCE_LOADING);
+  return response.result;
+}
+export async function sourceCommand(tabId:number,action:string,expectedId?:string,time?:number){
+  const {url='',status}=await chrome.tabs.get(tabId);
+  ensure(status!=='loading'&&!url.startsWith(chrome.runtime.getURL('index.html')),SOURCE_LOADING);
+  const id=videoId(url);
+  ensure(id,'Open a YouTube video to connect the player.');
+  ensure(!expectedId||expectedId===id,'The source tab is showing a different video. Reopen TubeJot from that video.');
+  return execute(tabId,url,id,action,time);
+}
+export async function identifySource({id:tabId,url='',status}:Partial<chrome.tabs.Tab>){
+  const id=videoId(url);
+  if(!id||!tabId)return null;
+  const state=status==='loading'?null:await execute(tabId,url,id,'identify').catch(()=>null);
+  const video:Video={id,title:'',author:'',description:'',duration:0,...state?.video};
+  video.title||='Loading video…';
+  video.nativeChapters=nativeChapters(video.description);
+  return {time:0,playing:false,viewport:{width:0,height:0},rect:null,...state,video,url};
 }

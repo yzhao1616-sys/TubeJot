@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "TubeJot",
-  "version": "0.2.22",
+  "version": "0.2.23",
   "minimum_chrome_version": "141",
   "description": "A quiet workspace for YouTube. Watch, take Markdown notes, and keep them in your Obsidian Vault.",
   "permissions": [
@@ -44,17 +44,6 @@
     "service_worker": "background.js",
     "type": "module"
   },
-  "content_scripts": [
-    {
-      "matches": [
-        "https://www.youtube.com/*"
-      ],
-      "js": [
-        "content.js"
-      ],
-      "run_at": "document_idle"
-    }
-  ],
   "content_security_policy": {
     "extension_pages": "script-src 'self'; object-src 'self'; frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com;"
   }

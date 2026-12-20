@@ -1,69 +1,81 @@
-import { videoId } from '../utils';
-import { identifySource, sourceCommand } from '../services/youtube';
+import {ensure,videoId} from '../utils';
+import {sourceCommand} from '../services/youtube';
 import {sidebarSource} from '../services/sidebar';
-let handoffWrite:Promise<void>|undefined,lastCapture=0;
-chrome.runtime.onInstalled.addListener(()=>{void chrome.sidePanel.setPanelBehavior({openPanelOnActionClick:true});});
-const handlers:Record<string,(message:any,sender:chrome.runtime.MessageSender)=>unknown>={
-  TUBEJOT_ACTIVE_SOURCE:async()=>{await handoffWrite?.catch(()=>{});const [tab]=await chrome.tabs.query({active:true,lastFocusedWindow:true});return tab?sidebarSource(tab):null;},
-  TUBEJOT_SOURCE_COMMAND:m=>sourceCommand(m.tabId,m.action,m.videoId,m.time),
-  TUBEJOT_TO_WORKSPACE:async(message)=>{
-    const tab=await chrome.tabs.get(message.tabId);
-    if(!tab.url||videoId(tab.url)!==message.videoId)throw new Error('The source video changed. Reopen TubeJot from your video.');
-    const params=new URLSearchParams({v:message.videoId,t:String(Math.max(0,Number(message.time)||0)),lang:message.language});
-    await chrome.tabs.update(message.tabId,{url:chrome.runtime.getURL(`index.html?${params}`)});
-    await chrome.sidePanel.close({tabId:message.tabId}).catch(()=>chrome.sidePanel.close({windowId:tab.windowId}));
-    return {ready:true};
-  },
-  TUBEJOT_OPEN_SIDEBAR:(message,sender)=>{
-    if(!sender.tab?.id)throw new Error('Open Sidebar View from a workspace tab.');
-    if(message.video?.id!==message.videoId)throw new Error('The workspace video is missing. Reopen the video before changing views.');
-    const handoff=handoffWrite=chrome.storage.session.set({'tubejot:handoff':{videoId:message.videoId,video:message.video,language:message.language,time:message.time,tabId:sender.tab.id,createdAt:Date.now()}});
-    // Keep this call synchronous with the click message to retain user activation.
-    const opening=chrome.sidePanel.open({tabId:sender.tab.id});
-    return Promise.all([handoff,opening]).then(()=>({ready:true}));
-  },
-  TUBEJOT_PLAYER_SETUP:async(_message,sender)=>{
-  const tabId=sender.tab?.id;
-  if(!tabId)throw new Error('Player setup requires a workspace tab.');
-  await chrome.declarativeNetRequest.updateSessionRules({removeRuleIds:[100000+tabId],addRules:[{
-    id:100000+tabId,priority:1,
-    condition:{tabIds:[tabId],urlFilter:'|https://www.youtube.com/embed/',resourceTypes:[chrome.declarativeNetRequest.ResourceType.SUB_FRAME]},
-    action:{type:chrome.declarativeNetRequest.RuleActionType.MODIFY_HEADERS,requestHeaders:[{header:'referer',operation:chrome.declarativeNetRequest.HeaderOperation.SET,value:`https://${chrome.runtime.id}/`}]},
-  }]});
+
+const {runtime,tabs,sidePanel,storage,declarativeNetRequest:rules}=chrome;
+const prefix='TUBEJOT_';
+const updates=new Map<number,ReturnType<typeof setTimeout>>();
+let handoff:Promise<void>|undefined,lastCapture=0;
+void sidePanel.setPanelBehavior({openPanelOnActionClick:true});
+async function dispatch(message:Record<string,any>,tabId?:number){
+  const {type,videoId:id,video,language,time}=message;
+  switch(type.slice(prefix.length)){
+    case 'ACTIVE_SOURCE':{
+      await handoff?.catch(()=>{});
+      const [tab]=await tabs.query({active:true,lastFocusedWindow:true});
+      return tab?sidebarSource(tab):null;
+    }
+    case 'SOURCE_COMMAND':
+      return sourceCommand(message.tabId,message.action,id,time);
+    case 'TO_WORKSPACE':{
+      const {tabId}=message,tab=await tabs.get(tabId);
+      ensure(id&&videoId(tab.url||'')===id,'The source video changed. Reopen TubeJot from your video.');
+      const params=new URLSearchParams({v:id,t:String(Math.max(0,Number(time)||0)),lang:language});
+      await tabs.update(tabId,{url:runtime.getURL('index.html?'+params)});
+      await sidePanel.close({tabId}).catch(()=>sidePanel.close({windowId:tab.windowId}));
+      break;
+    }
+    case 'OPEN_SIDEBAR':
+      ensure(tabId,'Open Sidebar View from a workspace tab.');
+      ensure(id&&video?.id===id,'The workspace video is missing. Reopen the video before changing views.');
+      handoff=storage.session.set({'tubejot:handoff':{videoId:id,video,language,time,tabId,createdAt:Date.now()}});
+      await Promise.all([handoff,sidePanel.open({tabId})]);
+      break;
+    case 'PLAYER_SETUP':{
+      ensure(tabId,'Player setup requires a workspace tab.');
+      const id=100000+tabId;
+      await rules.updateSessionRules({removeRuleIds:[id],addRules:[{id,priority:1,
+        condition:{tabIds:[tabId],urlFilter:'|https://www.youtube.com/embed/',resourceTypes:[rules.ResourceType.SUB_FRAME]},
+        action:{type:rules.RuleActionType.MODIFY_HEADERS,requestHeaders:[{header:'referer',operation:rules.HeaderOperation.SET,value:'https://'+runtime.id+'/'}]}
+      }]});
+      break;
+    }
+    case 'CAPTURE':{
+      const [tab]=await tabs.query({active:true,currentWindow:true});
+      ensure(tab?.id&&tab.id===message.tabId,'Keep the video tab active while taking a screenshot.');
+      ensure(Date.now()-lastCapture>=650,'Please wait a moment before taking another screenshot.');
+      lastCapture=Date.now();
+      const {windowId}=tab,data=await tabs.captureVisibleTab(windowId,{format:'png'});
+      const [after]=await tabs.query({active:true,windowId});
+      ensure(after?.id===tab.id&&after.url===tab.url,'The tab changed during capture. The screenshot was discarded.');
+      return {data};
+    }
+    default:return;
+  }
   return {ready:true};
-  },
-  TUBEJOT_CAPTURE:async(message)=>{
-    const [active] = await chrome.tabs.query({active:true, currentWindow:true});
-    if (!active?.id || active.id !== message.tabId) throw new Error('Keep the video tab active while taking a screenshot.');
-    const before = active.url;
-    if(Date.now()-lastCapture<650)throw new Error('Please wait a moment before taking another screenshot.');
-    lastCapture=Date.now();
-    const data = await chrome.tabs.captureVisibleTab(active.windowId, {format:'png'});
-    const [after] = await chrome.tabs.query({active:true,windowId:active.windowId});
-    if (after?.id !== active.id || after.url !== before) throw new Error('The tab changed during capture. The screenshot was discarded.');
-    return {data};
-  },
-};
-chrome.runtime.onMessage.addListener((message,sender,respond)=>{
-  if(sender.id!==chrome.runtime.id)return;
-  if(!Object.hasOwn(handlers,message?.type))return;const handler=handlers[message.type];
-  const fail=(e:Error)=>respond({error:e.message});
-  try{void Promise.resolve(handler(message,sender)).then(respond).catch(fail);}catch(e){fail(e as Error);}
+}
+runtime.onMessage.addListener((m,sender,reply)=>{
+  if(sender.id!==runtime.id||!m?.type?.startsWith(prefix))return;
+  dispatch(m,sender.tab?.id).then(reply,e=>reply({error:e.message}));
   return true;
 });
-chrome.tabs.onRemoved.addListener(tabId=>{void chrome.declarativeNetRequest.updateSessionRules({removeRuleIds:[100000+tabId]});});
-async function broadcastActive(tabId:number){
+async function broadcast(tabId:number){
   try{
-    const tab=await chrome.tabs.get(tabId);if(!tab.active||!tab.url?.startsWith('https://www.youtube.com/'))return;
-    const current=(await identifySource(tabId))?.video;
-    if(current){const stored=await chrome.storage.session.get('tubejot:handoff');const handoff=stored['tubejot:handoff'] as {tabId:number;videoId:string;language:string}|undefined;await chrome.runtime.sendMessage({type:'TUBEJOT_ACTIVE_VIDEO',tabId,video:current,language:handoff?.tabId===tabId&&handoff?.videoId===(current as {id:string}).id?handoff.language:undefined});}
-  }catch{/* A loading or closed source tab is handled by the player's visible state. */}
+    const tab=await tabs.get(tabId);
+    if(!tab.active||tab.status==='loading'||!tab.url?.startsWith('https://www.youtube.com/'))return;
+    const source=await sidebarSource(tab);
+    if(source)await runtime.sendMessage({type:prefix+'ACTIVE_VIDEO',...source});
+  }catch{/* No panel or tab closed during navigation. */}
 }
-chrome.tabs.onActivated.addListener(({tabId})=>{void broadcastActive(tabId);});
-const videoUpdates=new Map<number,ReturnType<typeof setTimeout>>();
-chrome.tabs.onUpdated.addListener((tabId,change)=>{
-  if(!change.url&&!change.title&&change.status!=='complete')return;
-  clearTimeout(videoUpdates.get(tabId));
-  videoUpdates.set(tabId,setTimeout(()=>{videoUpdates.delete(tabId);void broadcastActive(tabId);},500));
+tabs.onActivated.addListener(({tabId})=>broadcast(tabId));
+tabs.onUpdated.addListener((id,change)=>{
+  if(change.url||change.title||change.status==='complete'){
+    clearTimeout(updates.get(id));
+    updates.set(id,setTimeout(broadcast,500,id));
+  }
 });
-chrome.tabs.onRemoved.addListener(tabId=>{clearTimeout(videoUpdates.get(tabId));videoUpdates.delete(tabId);});
+tabs.onRemoved.addListener(id=>{
+  clearTimeout(updates.get(id));
+  updates.delete(id);
+  void rules.updateSessionRules({removeRuleIds:[100000+id]});
+});

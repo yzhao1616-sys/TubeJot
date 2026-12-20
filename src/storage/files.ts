@@ -4,4 +4,4 @@ export async function writeFile(file:FileSystemFileHandle,data:string|Blob,befor
   try{await writer.write(data);await beforeCommit?.();await writer.close();}
   catch(error){await writer.abort().catch(()=>{});throw error;}
 }
-export const attachmentNames=(markdown:string)=>[...markdown.matchAll(/!\[[^\]]*\]\(tubejot-assets\/([^\s)]+)\)/g)].map(m=>m[1]);
+export const attachmentNames=(markdown:string)=>[...markdown.matchAll(/!\[[^\]]*\]\((?:\.\/)?tubejot-assets\/([^\s)]+)\)/g)].map(m=>m[1]);

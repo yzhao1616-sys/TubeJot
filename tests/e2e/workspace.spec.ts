@@ -52,6 +52,8 @@ test('two views transfer editing and old delayed saves cannot replace new notes'
 test('taking over permits editing while a slow recovery query is still pending',async({page,context})=>{
   await page.goto('/?demo=1');await expect(page.getByRole('textbox',{name:'Note editor'})).toHaveAttribute('contenteditable','true');
   const second=await context.newPage();await second.goto('/sidepanel.html?demo=1');const editor=second.getByRole('textbox',{name:'Note editor'});await expect(editor).toHaveAttribute('contenteditable','false');
+  // Wait for the initial draft read before stalling only the takeover read.
+  await expect(second.getByRole('button',{name:'Take over editing'})).toBeVisible();
   await second.evaluate(()=>{
     const getAll=IDBObjectStore.prototype.getAll;
     (window as any).pendingRecovery=[];

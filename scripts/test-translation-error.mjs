@@ -33,7 +33,7 @@ try{
  await expect(page.locator('.transcript-copy .translated-text')).toContainText('语言模型通过样本学习');assert.equal(translationRequests,requestsAfterSuccess);
  const manager=await context.newPage();await manager.goto('chrome://extensions');
  const info=await manager.evaluate(id=>new Promise((resolve,reject)=>chrome.developerPrivate.getExtensionInfo(id,info=>{if(chrome.runtime.lastError)reject(new Error(chrome.runtime.lastError.message));else resolve({version:info.version,runtimeErrors:info.runtimeErrors,manifestErrors:info.manifestErrors});})),id);
- assert.equal(info.version,'0.2.7');assert.deepEqual(info.runtimeErrors,[]);assert.deepEqual(info.manifestErrors,[]);
+ assert.equal(info.version,JSON.parse(await fs.readFile('package.json','utf8')).version);assert.deepEqual(info.runtimeErrors,[]);assert.deepEqual(info.manifestErrors,[]);
  const report={version:info.version,scenario:'Production unpacked extension; first translation response has unescaped quotes, retry succeeds; no real API keys or paid requests.',translationRequests,invalidResponses,consoleErrors:errors,runtimeErrors:info.runtimeErrors,manifestErrors:info.manifestErrors,cacheReused:true,checks:['Malformed JSON retried before the upstream parser.','Transcript and chapter Chinese translations appear in the real extension UI.','Language toggle reuses successful translation cache.','Chrome extension manager reports no runtime or manifest errors.']};
  await fs.writeFile(path.join(output,'report.json'),JSON.stringify(report,null,2));await page.screenshot({path:path.join(output,'recovered.png')});console.log(JSON.stringify(report,null,2));
 }finally{await context.close();if(path.dirname(profile)===output)await fs.rm(profile,{recursive:true,force:true});}

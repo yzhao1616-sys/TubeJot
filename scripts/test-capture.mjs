@@ -10,7 +10,7 @@ const manifest=JSON.parse(await fs.readFile(path.join(fixture,'manifest.json'),'
 // on the user's screenshot gesture; consent cancellation is recorded separately.
 manifest.host_permissions.push('<all_urls>');await fs.writeFile(path.join(fixture,'manifest.json'),JSON.stringify(manifest));
 await fs.writeFile(path.join(fixture,'capture-harness.html'),'<!doctype html><title>Capture test harness</title><script type="module" src="capture-harness.js"></script>');
-await build({stdin:{contents:"import {capture} from './src/services/screenshot.ts'; globalThis.runCapture=async (...args)=>{const asset=await capture(...args);return {name:asset.name,time:asset.time,bytes:Array.from(new Uint8Array(await asset.blob.arrayBuffer()))};};",resolveDir:path.resolve('.')},outfile:path.join(fixture,'capture-harness.js'),bundle:true,format:'esm',target:'chrome120'});
+await build({stdin:{contents:"import {capture} from './src/services/screenshot.ts'; globalThis.runCapture=async (...args)=>{const asset=await capture(args[0],()=>args[1],...args.slice(2));return {name:asset.name,time:asset.time,bytes:Array.from(new Uint8Array(await asset.blob.arrayBuffer()))};};",resolveDir:path.resolve('.')},outfile:path.join(fixture,'capture-harness.js'),bundle:true,format:'esm',target:'chrome120'});
 const profile=await fs.mkdtemp(path.join(output,'profile-'));
 const context=await chromium.launchPersistentContext(profile,{headless:true,channel:'chromium',executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE,viewport:{width:1440,height:1000},args:[`--disable-extensions-except=${fixture}`,`--load-extension=${fixture}`]});
 context.setDefaultTimeout(15000);
@@ -22,7 +22,7 @@ try{
   await page.evaluate(async()=>{const r=indexedDB.open('tubejot');const d=await new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});await new Promise(resolve=>{const tx=d.transaction('data','readwrite');tx.objectStore('data').put({id:'aircAruvnKk',title:'Capture verification',author:'Test fixture',description:'Synthetic test content',duration:100},'video:aircAruvnKk');tx.oncomplete=resolve;});d.close();});
   await page.goto(`chrome-extension://${id}/index.html?v=aircAruvnKk`,{waitUntil:'domcontentloaded'});
   await page.getByRole('textbox',{name:'Note editor'}).waitFor();await page.waitForFunction(()=>document.querySelector('.cm-content')?.getAttribute('contenteditable')==='true');
-  await page.frameLocator('iframe[title="YouTube video player"]').frameLocator('iframe[title="YouTube"]').getByText('Capture test frame').waitFor();
+  await page.frameLocator('iframe[title="YouTube video player"]').getByText('Capture test frame').waitFor();
   const rules=await worker.evaluate(()=>chrome.declarativeNetRequest.getSessionRules());assert.ok(rules.some(rule=>rule.action.requestHeaders?.some(h=>h.header==='referer'&&h.value===`https://${id}/`)));result.checks.push('YouTube identity header session rule installed and scoped to the workspace tab embed request.');
   const rect=await page.locator('iframe[title="YouTube video player"]').boundingBox();
   await page.getByRole('button',{name:'Screenshot',exact:true}).click();await page.getByText('Screenshot inserted',{exact:true}).waitFor();
@@ -37,13 +37,46 @@ try{
   const bytes=await page.evaluate(async()=>{const r=indexedDB.open('tubejot');const d=await new Promise(resolve=>{r.onsuccess=()=>resolve(r.result);});const assets=await new Promise(resolve=>{const q=d.transaction('assets').objectStore('assets').getAll();q.onsuccess=()=>resolve(q.result);});d.close();return Array.from(new Uint8Array(await assets[0].blob.arrayBuffer()));});
   const png=Buffer.from(bytes);assert.equal(png.readUInt32BE(16),Math.round(rect.width));assert.equal(png.readUInt32BE(20),Math.round(rect.height));await fs.writeFile(path.join(output,'newtab-cropped.png'),png);result.checks.push('New Tab: production Screenshot button captured, cropped, stored a real PNG, and inserted Markdown + timestamp. Pixel dimensions match the player.');
   console.log('New-tab capture passed');
+  await page.evaluate(()=>{
+    window.showDirectoryPicker=async()=> (await navigator.storage.getDirectory()).getDirectoryHandle('test-vault',{create:true});
+  });
+  const button=name=>page.getByRole('button',{name,exact:true});
+  await button('Settings').click();
+  await button('Note storage settings').click();
+  await button('Sync to Obsidian').click();
+  await page.getByText('Vault connected. You are editing the Markdown file directly.').waitFor();
+  await button('Close dialog').click();
+  const name=await page.evaluate(async()=>{
+    const root=await (await navigator.storage.getDirectory()).getDirectoryHandle('test-vault');
+    for await(const [key,entry] of root.entries()){
+      if(!key.endsWith('.md'))continue;
+      const text=await (await entry.getFile()).text();
+      if(text.includes('Synthetic test content')||!text.includes('[0:05]('))throw Error('Invalid Vault export: '+text);
+      const name=text.match(/tubejot-assets\/([\w.-]+\.png)/)[1];
+      const dir=await root.getDirectoryHandle('tubejot-assets');
+      await dir.removeEntry(name);
+      return name;
+    }
+    throw Error('Missing test file');
+  });
+  await button('Save to Vault').click();
+  await page.getByText('Saved to your Vault',{exact:true}).waitFor();
+  const repaired=await page.evaluate(async name=>{
+    const root=await (await navigator.storage.getDirectory()).getDirectoryHandle('test-vault');
+    const dir=await root.getDirectoryHandle('tubejot-assets');
+    const file=await (await dir.getFileHandle(name)).getFile();
+    return Array.from(new Uint8Array(await file.arrayBuffer()));
+  },name);
+  assert.ok(Buffer.from(repaired).equals(png));
+  result.checks.push('Missing Vault screenshot restored byte-for-byte from the local copy.');
+
   await page.locator('iframe[title="YouTube video player"]').evaluate(el=>el.style.transform='translateY(-2000px)');await page.getByRole('button',{name:'Screenshot',exact:true}).click();await page.getByText('Bring the entire video player into view before taking a screenshot.',{exact:true}).waitFor();result.checks.push('Invisible player: explicit error; no screenshot is inserted.');await page.locator('iframe[title="YouTube video player"]').evaluate(el=>el.style.transform='');
   const harness=await context.newPage();await harness.goto(`chrome-extension://${id}/capture-harness.html`);
   await context.route('https://www.youtube.com/watch?v=aircAruvnKk',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><title>Source fixture</title><style>body{margin:0;background:#eee}video{display:block;margin:80px 0 0 110px;width:800px;height:450px;background:#3498af}</style><h1 class="ytd-watch-metadata">Source fixture</h1><video></video>'}));
   const source=await context.newPage();await source.goto('https://www.youtube.com/watch?v=aircAruvnKk');
   const sourceTab=await worker.evaluate(async()=>{const tabs=await chrome.tabs.query({active:true,currentWindow:true});return tabs[0].id;});
   await new Promise(r=>setTimeout(r,1100));const sidebarImage=await harness.evaluate(async(tabId)=>await globalThis.runCapture('aircAruvnKk',5,true,null,tabId),sourceTab);
-  const sidebarPNG=Buffer.from(sidebarImage.bytes);assert.equal(sidebarPNG.readUInt32BE(16),800);assert.equal(sidebarPNG.readUInt32BE(20),450);await fs.writeFile(path.join(output,'sidebar-cropped.png'),sidebarPNG);result.checks.push('Sidebar adapter: production capture code read the source content-script geometry and cropped an 800×450 PNG from the active source tab.');
+  const sidebarPNG=Buffer.from(sidebarImage.bytes);assert.equal(sidebarPNG.readUInt32BE(16),800);assert.equal(sidebarPNG.readUInt32BE(20),450);await fs.writeFile(path.join(output,'sidebar-cropped.png'),sidebarPNG);result.checks.push('Sidebar adapter: production capture code read the source player geometry and cropped an 800×450 PNG from the active source tab.');
   await page.bringToFront();await assert.rejects(harness.evaluate(async(tabId)=>await globalThis.runCapture('aircAruvnKk',5,true,null,tabId),sourceTab),/Return to the connected video tab/);result.checks.push('Wrong active source tab: capture rejected with a return-to-source message.');
   // Race an actual capture with tab activation by delaying only the API return.
   await worker.evaluate(()=>{const original=chrome.tabs.captureVisibleTab;chrome.tabs.captureVisibleTab=async(...args)=>{const png=await original(...args);await new Promise(r=>setTimeout(r,700));return png;};});

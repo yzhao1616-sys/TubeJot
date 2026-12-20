@@ -10,7 +10,13 @@ function vault(){
  const state={permission:true,directoryPermission:true,text:'# Original Vault note',assets:new Map<string,Blob>()};
  const denied=()=>new DOMException('The request is not allowed in the current context.','NotAllowedError');
  const file={queryPermission:async()=>state.permission?'granted':'prompt',getFile:async()=>new File([state.text],'note.md',{lastModified:123}),createWritable:async()=>{if(!state.permission)throw denied();let next=state.text;return{write:async(value:string)=>{next=value;},close:async()=>{state.text=next;},abort:async()=>{}};}};
- const root={queryPermission:async()=>state.directoryPermission?'granted':'prompt',getDirectoryHandle:async()=>{if(!state.directoryPermission)throw denied();return{getFileHandle:async(name:string)=>({createWritable:async()=>({write:async(value:Blob)=>{state.assets.set(name,value);},close:async()=>{},abort:async()=>{}})})};}};
+ const root={queryPermission:async()=>state.directoryPermission?'granted':'prompt',getDirectoryHandle:async()=>{if(!state.directoryPermission)throw denied();return{getFileHandle:async(name:string)=>({
+   getFile:async()=>{
+     const blob=state.assets.get(name);
+     if(!blob)throw new DOMException('Missing','NotFoundError');
+     return blob;
+   },
+   createWritable:async()=>({write:async(value:Blob)=>{state.assets.set(name,value);},close:async()=>{},abort:async()=>{}})})};}};
  const original=data.get;vi.spyOn(data,'get').mockImplementation(async key=>key==='binding:video'?{mode:'vault',file,root,path:'note.md'} as unknown as Binding:original(key));
  return state;
 }
@@ -55,4 +61,19 @@ describe('Vault access loss without blocking screenshots or handoff',()=>{
   const reopened=await readNote('video');expect(reopened?.markdown).toBe('Browser draft');expect(reopened?.vaultConflict).toBe('# Changed outside');
   await expect(saveNote('video','Browser draft',pending.vaultBase,lease)).rejects.toBeInstanceOf(Conflict);expect(remote.text).toBe('# Changed outside');
  });
+});
+
+it('repairs a missing synced screenshot from IndexedDB even after its pending flag was cleared',async()=>{
+ const remote=vault(),lease=(await claim('video','owner'))!;
+ await readNote('video');
+ const text='![Frame](tubejot-assets/frame.png)';
+ await storeAsset('video',{name:'frame.png',blob:new Blob(['frame']),time:4},lease);
+ await saveNote('video',text,remote.text,lease);
+ remote.assets.clear();
+ await saveNote('video',text,remote.text,lease);
+ expect(await remote.assets.get('frame.png')?.text()).toBe('frame');
+ const missing=await saveNote('video',text+'\n![missing](tubejot-assets/absent.png)',text,lease);
+ expect(missing.assetError).toContain('absent.png');
+ expect(missing.pendingVault).toBe(true);
+ expect(remote.text).toBe(text);
 });

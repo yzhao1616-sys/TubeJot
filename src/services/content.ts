@@ -1,59 +1,75 @@
 import { get, put } from '../storage/db';
-import type { Overview, OverviewCache, RawSegment, Segment, TranscriptCache, TranslationCache, Video } from '../models';
-import { hash, watchUrl } from '../utils';
-import { getSettings } from './providers';
+import type {Overview,Segment,Translations,Video} from '../models';
+import {ensure,hash,time,watchUrl } from '../utils';
+import { getSettings,provider } from './providers';
 import { handleFetchTranscript, handleAnalyzeTranscript, handleTranslateContent } from './digest/upstream';
 import { groupTranscriptEntries } from './digest/grouping';
 import { DIGEST_VERSION } from './digest/version';
-async function contentLock<T>(key:string,work:()=>Promise<T>):Promise<T>{return globalThis.navigator?.locks?await navigator.locks.request(`tubejot-content:${key}`,work):await work();}
-function serviceError(result:{message?:string;error?:string},fallback:string):Error{
+async function contentLock<T>(key:string,work:()=>Promise<T>){
+  return await (navigator.locks?.request('tubejot-content:'+key,work)??work());
+}
+function cached<T>(key:string,refresh:boolean,load:()=>Promise<T>,valid=(_value:T)=>true){
+  return contentLock(key,async()=>{
+    const hit=await get<T>(key);
+    if(!refresh&&hit&&valid(hit))return hit;
+    const value=await load();
+    await put(key,value);return value;
+  });
+}
+function serviceError({message,error=''}:{success:boolean;message?:string;error?:string},fallback:string){
   const messages:Record<string,string>={NO_AI_KEY:'Add your AI API key in Settings → API services.',INVALID_AI_KEY:'The AI provider rejected your API key. Check API services.'};
-  return new Error(messages[result.error||'']||(result.message||result.error||fallback).replaceAll('YouTube Digest','TubeJot'));
+  return new Error(messages[error]||(message||error||fallback).replaceAll('YouTube Digest','TubeJot'));
 }
-export async function metadata(id: string): Promise<Video> {
-  const saved = await get<Video>(`video:${id}`); if (saved) return saved;
-  const response = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(watchUrl(id))}&format=json`, {signal:AbortSignal.timeout(15000)});
-  if (!response.ok) throw new Error('Cannot load this video. Check the link and your connection.');
-  const data = await response.json(); const video = {id, title:data.title, author:data.author_name, description:'', duration:0}; await put(`video:${id}`, video); return video;
+export function metadata(id:string) {
+  return cached<Video>('video:'+id,false,async()=>{
+    const response = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(watchUrl(id))}&format=json`, {signal:AbortSignal.timeout(15000)});
+    ensure(response.ok,'Cannot load this video. Check the link and your connection.');
+    const {title,author_name:author}=await response.json();
+    return {id,title,author,description:'',duration:0};
+  });
 }
-export async function transcript(id: string, refresh = false): Promise<TranscriptCache> {
-  const key = `transcript:${id}:en:native:${DIGEST_VERSION}`;
-  return contentLock(key,async()=>{
-  const cached = await get<TranscriptCache>(key); if (cached && !refresh) return cached;
-  const result = await handleFetchTranscript(id) as {success:boolean;message?:string;error?:string;transcript?:RawSegment[];language?:string};
-  if (!result.success) throw serviceError(result,'Transcript could not be loaded.');
-  const raw = result.transcript as RawSegment[]; const segments = groupTranscriptEntries(raw) as Segment[];
-  segments.forEach((s, i) => {s.end = segments[i+1]?.start ?? Math.max(s.start, ...raw.map(r => r.start + r.duration));});
-  const value = {raw, segments, language:result.language || 'en', version:await hash(JSON.stringify(raw)), fetchedAt:Date.now()};
-  await put(key, value); return value;});
+export function transcript(id:string,refresh=false){
+  return cached(`transcript:${id}:en:native:${DIGEST_VERSION}`,refresh,async()=>{
+    const result=await handleFetchTranscript(id);
+    if (!result.success||!('transcript' in result)) throw serviceError(result,'Transcript could not be loaded.');
+    const raw:{text:string;start:number;duration:number;language?:string}[]=result.transcript,segments=groupTranscriptEntries(raw) as Segment[];
+    segments.forEach((s, i) => {s.end = segments[i+1]?.start ?? Math.max(s.start, ...raw.map(r => r.start + r.duration));});
+    return {raw, segments, language:String(result.language||'en'), version:await hash(JSON.stringify(raw)), fetchedAt:Date.now()};
+  });
 }
-export async function overview(video: Video, t: TranscriptCache, refresh = false): Promise<OverviewCache> {
-  const s = await getSettings(); const fingerprint = await hash(`${t.version}:${DIGEST_VERSION}:${s.aiBaseUrl}:${s.aiModel}:${video.title}:${video.description}:${video.duration}`);
-  const key = `overview:${video.id}`;
-  return contentLock(key,async()=>{
-  const cached = await get<OverviewCache>(key); if (cached?.fingerprint === fingerprint && !refresh) return cached;
-  const text = t.raw.map(seg => `[${Math.floor(seg.start/60)}:${String(Math.floor(seg.start%60)).padStart(2,'0')}] ${seg.text}`).join('\n');
-  const result = await handleAnalyzeTranscript(text, video.title, video.author, video.description, video.duration);
-  if (!result.success) throw serviceError(result,'Overview could not be generated.');
-  const data = result.analysis as Overview;
-  // Keep the complete upstream Schema. Native chapters only supply preferred chapter boundaries.
-  if (video.nativeChapters?.length) data.chapters = video.nativeChapters.map(c => ({...c, summary:data.chapters.find(a => a.timestampSeconds >= c.timestampSeconds)?.summary || c.summary}));
-  const value: OverviewCache = {data, fingerprint, generatedAt:Date.now(), source:video.nativeChapters?.length ? 'native' : 'ai'}; await put(key, value); return value;});
+export async function overview({id,title,author,description,duration,nativeChapters:native}:Video,t:Awaited<ReturnType<typeof transcript>>,refresh=false) {
+  const {base,model}=provider(await getSettings());
+  const fingerprint=await hash([t.version,DIGEST_VERSION,base,model,title,description,duration].join(':'));
+  return cached('overview:'+id,refresh,async()=>{
+    const text = t.raw.map(seg => `[${time(seg.start,true)}] ${seg.text}`).join('\n');
+    const result = await handleAnalyzeTranscript(text, title,author,description,duration);
+    if (!result.success) throw serviceError(result,'Overview could not be generated.');
+    const data = result.analysis as Overview;
+    if(native?.length)data.chapters=native.map(c => ({...c, summary:data.chapters.find(a => a.timestampSeconds >= c.timestampSeconds)?.summary || c.summary}));
+    return {data, fingerprint, generatedAt:Date.now(), source:native?.length ? 'native' : 'ai'};
+  },entry=>entry.fingerprint===fingerprint);
 }
-export async function translate(id: string, fingerprint: string, items: {id: string; text: string}[], title: string, progress: (values: Record<string,string>)=>void, type = 'transcriptBatch'): Promise<Record<string,string>> {
-  const settings = await getSettings();
-  const cacheFingerprint = await hash(`${fingerprint}:${settings.translationBaseUrl || settings.aiBaseUrl}:${settings.translationModel || settings.aiModel}:${DIGEST_VERSION}`);
-  const key = `translation:${id}:${type}:zh:${cacheFingerprint}`; const cached = await get<TranslationCache>(key);
-  let values: Record<string,string> = cached?.fingerprint === cacheFingerprint ? {...cached.values} : {};
-  progress({...values}); const pending = items.filter(i => !values[i.id]);
-  for (let i=0; i<pending.length; i+=4) {
-    await contentLock(key,async()=>{
-    const latest=await get<TranslationCache>(key);if(latest)values={...latest.values};
-    const batch=pending.slice(i,i+4).filter(item=>!values[item.id]);if(!batch.length){progress({...values});return;}
-    const result = await handleTranslateContent({segments:batch}, type, 'zh', title) as {success:boolean;error?:string;translatedContent?:{segments:{id:string;text:string}[]}};
-    if (!result.success || !result.translatedContent) throw new Error(result.error || 'Translation failed.');
-    for (const segment of result.translatedContent.segments) if (segment.text) values[segment.id] = segment.text;
-    await put<TranslationCache>(key,{fingerprint:cacheFingerprint, values:{...values}}); progress({...values});});
-  }
+type Item=Pick<Segment,'id'|'text'>;
+export async function translate(id:string,version:string,items:Item[],title:string,progress:(values:Translations)=>void,type='transcriptBatch'){
+  const {base,model}=provider(await getSettings(),true);
+  const fingerprint=await hash([version,base,model,DIGEST_VERSION].join(':'));
+  const key=`translation:${id}:${type}:zh:${fingerprint}`;
+  const read=async()=>(await get<{values:Translations}>(key))?.values??{};
+
+  let values:Translations=await read();
+  progress(values);
+  const missing=({id}:Item)=>!values[id];
+  const pending=items.filter(missing);
+  while(pending.length)await contentLock(key,async()=>{
+    values=await read();
+    const segments=pending.splice(0,4).filter(missing);
+    if(segments.length){
+      const result=await handleTranslateContent({segments},type,'zh',title);
+      ensure(result.success&&'translatedContent' in result&&result.translatedContent,result.error||'Translation failed.');
+      for(const {id,text} of result.translatedContent.segments)if(text)values[id]=text;
+      await put(key,{fingerprint,values});
+    }
+    progress(values);
+  });
   return values;
 }

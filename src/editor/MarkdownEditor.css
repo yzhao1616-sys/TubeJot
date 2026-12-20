@@ -1,22 +1,37 @@
-.editor-mount { height:100%; min-height:0; }
-.note-image { width:100%; margin:8px 0; border-radius:5px; outline:2px solid transparent; outline-offset:3px; cursor:default; vertical-align:top; }
-.note-image[data-selected=true] { outline-color:#7caddf; background:#ddecff; box-shadow:0 0 0 6px #ddecff; }
-.note-image[data-selected=true] img { opacity:.82; }
-.note-image {
-& img { width:auto; } }
-.note-excerpt { outline:2px solid transparent; outline-offset:3px; cursor:default; }
-.note-excerpt[data-selected=true] { outline-color:#7caddf; background:#ddecff; box-shadow:0 0 0 6px #ddecff; }
-.note-excerpt[data-selected=true] .md-quote { background:#ddecff; }
-.note-link-popover { position:fixed; z-index:40; display:flex; align-items:center; gap:9px; width:320px; max-width:calc(100vw - 24px); padding:9px 12px; border:1px solid #e7ded2; border-radius:10px; background:#fffdfa; box-shadow:0 3px 12px #30221a16; font:13px/1.5 "Noto Sans SC",sans-serif; color:#746a60; }
-.note-link-popover {
-&>a { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-& button { flex:none; padding:2px; }
-& button:hover { color:#ab492f; }
-& form { display:grid; gap:7px; width:100%; }
-& label { display:grid; gap:3px; }
-& input { width:100%; border:1px solid #e7ded2; padding:5px 7px; border-radius:5px; background:white; }
-& form>div { display:flex; gap:12px; justify-content:flex-end; }
-& p { color:#ab492f; font-size:12px; } }
+.editor-mount { height:100%; min-height:0
+}
+.note-image { width:100%; margin:8px 0; border-radius:5px; outline:2px solid transparent; outline-offset:3px; cursor:default; vertical-align:top
+}
+.note-image[data-selected=true] { outline-color:#7caddf; background:#ddecff; box-shadow:0 0 0 6px #ddecff
+}
+.note-image[data-selected=true] img { opacity:.82
+}
+.note-image img { width:auto
+}
+.note-excerpt { outline:2px solid transparent; outline-offset:3px; cursor:default
+}
+.note-excerpt[data-selected=true] { outline-color:#7caddf; background:#ddecff; box-shadow:0 0 0 6px #ddecff
+}
+.note-excerpt[data-selected=true] .md-quote { background:#ddecff
+}
+.note-link-popover { position:fixed; z-index:40; display:flex; align-items:center; gap:9px; width:320px; max-width:calc(100vw - 24px); padding:9px 12px; border:1px solid #e7ded2; border-radius:10px; background:#fffdfa; box-shadow:0 3px 12px #30221a16; font:13px/1.5 "Noto Sans SC",sans-serif; color:#746a60;
+&>a { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap
+}
+& button { flex:none; padding:2px
+}
+& button:hover { color:#ab492f
+}
+& form { display:grid; gap:7px; width:100%
+}
+& label { display:grid; gap:3px
+}
+& input { width:100%; border:1px solid #e7ded2; padding:5px 7px; border-radius:5px; background:white
+}
+& form>div { display:flex; gap:12px; justify-content:flex-end
+}
+& p { color:#ab492f; font-size:12px
+}
+}
 
 .cm-line.screenshot-with-time .note-image {
   display:inline-block;
@@ -25,3 +40,20 @@
 }
 .cm-line.screenshot-with-time:has(+ .screenshot-spacer) .note-image { margin-bottom:0; }
 .cm-line.screenshot-spacer { line-height:4px; }
+
+.note-image { position:relative; }
+.note-image img { cursor:zoom-in; }
+.image-zoom, .screenshot-preview button {
+  width:32px; height:32px; border-radius:7px;
+  background:#232528e6; color:white; font:22px/1 sans-serif;
+}
+.image-zoom { position:absolute; top:14px; right:6px; opacity:0; }
+.note-image:is(:hover,:focus-within,[data-selected=true]) .image-zoom { opacity:1; }
+.screenshot-preview {
+  margin:auto; padding:0; background:transparent; border:none; overflow:auto;
+  max-width:96vw; max-height:94dvh;
+}
+.screenshot-preview::backdrop { background:#111c; }
+.screenshot-preview button { position:fixed; top:10px; right:10px; z-index:1; }
+.screenshot-preview img { display:block; width:96vw; max-height:92dvh; object-fit:contain; cursor:zoom-in; }
+.screenshot-preview img.actual-size { width:auto; min-width:160vw; max-width:none; max-height:none; cursor:zoom-out; }

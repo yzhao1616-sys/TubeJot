@@ -1,13 +1,16 @@
 import {chromium} from '@playwright/test';
-import fs from 'node:fs/promises';
+
 const browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE});
 const page=await browser.newPage({viewport:{width:1440,height:1000}});
 const media=[];
 try{
  const cdp=await page.context().newCDPSession(page);await cdp.send('Media.enable');cdp.on('Media.playerErrorsRaised',e=>console.log('media errors',JSON.stringify(e)));cdp.on('Media.playerEventsAdded',e=>{for(const event of e.events)if(/error|pipeline|suspend/i.test(event.value))console.log('media event',event.value);});
- await page.route('http://127.0.0.1:4173/**',async r=>{const js=r.request().url().endsWith('player.js');await r.fulfill({contentType:js?'application/javascript':'text/html',body:await fs.readFile(js?'public/player.js':'public/player.html','utf8')});});
+ const {preview}=await import('vite');
+ const server=await preview({preview:{host:'127.0.0.1',port:4173,strictPort:true}});
+ browser.on('disconnected',()=>server.httpServer.close());
+ await page.route('https://www.youtube.com/oembed**',r=>r.fulfill({json:{title:'Playback verification',author_name:'Test'}}));
  page.on('pageerror',e=>console.log('page error',e.message));page.on('response',r=>{if(r.url().includes('googlevideo.com'))media.push({status:r.status(),type:r.headers()['content-type'],length:r.headers()['content-length']});});
- await page.goto('http://127.0.0.1:4173/player.html?v=7xTGNNLPyMI&t=483&token=media-test');
+ await page.goto('http://127.0.0.1:4173/index.html?v=7xTGNNLPyMI&t=483');
  const f=await page.waitForEvent('framenavigated',{predicate:f=>f.url().startsWith('https://www.youtube.com/embed/')}).catch(()=>null);
  const yt=f||page.frames().find(f=>f.url().startsWith('https://www.youtube.com/embed/'));
  await yt.getByRole('button',{name:/播放视频|Play video/}).click();

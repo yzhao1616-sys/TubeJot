@@ -100,3 +100,79 @@ for(const sidebar of [false,true])for(const legacy of [false,true]){
   expect(await saved(page)).toBe(markdown);
  });
 }
+
+test('sidebar keeps the same line, picture and cursor through repeated edits, focus and autosave',async({page})=>{
+ await page.setViewportSize({width:480,height:840});
+ await seed(page,'First line\n\n![Frame](tubejot-assets/fixture.svg)\n\nLast line',true);
+ const editor=page.locator('.cm-content'),image=editor.locator('.note-image img');
+ await expect(image).toHaveJSProperty('naturalWidth',480);
+ const src=await image.getAttribute('src');
+ await editor.locator('.cm-line').first().click();
+ await page.keyboard.press('End');
+ for(const chunk of [' 中文',' and English',' 再次输入']){
+   await page.keyboard.insertText(chunk);
+   await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+   await expect.poll(()=>saved(page)).toContain(chunk);
+ }
+ await expect(editor).toContainText('First line 中文 and English 再次输入');
+ await expect(image).toHaveAttribute('src',src!);
+ await image.dblclick();
+ const dialog=page.getByRole('dialog',{name:'Screenshot preview'});
+ await expect(dialog).toBeVisible();
+ await dialog.locator('img').click();
+ await expect(dialog.locator('img')).toHaveClass('actual-size');
+ await page.keyboard.press('Escape');
+ await expect(dialog).toHaveCount(0);
+ await editor.getByRole('button',{name:'Enlarge screenshot'}).click();
+ await dialog.getByRole('button',{name:'Close preview'}).click();
+ await page.reload();
+ await expect(editor).toContainText('First line 中文 and English 再次输入');
+});
+
+test('sidebar retains committed Chinese IME text on the same line across autosave',async({page,context})=>{
+ await seed(page,'- 原有内容\n\n'+chapters,true);
+ const ime=await context.newCDPSession(page);
+ const line=page.locator('.cm-line').first();
+ await line.click();
+ await page.keyboard.press('End');
+ let expected='原有内容';
+ for(const [pinyin,word] of [['biji','笔记'],['jixu','继续'],['shuru','输入']]){
+   for(let i=1;i<=pinyin.length;i++){
+     await ime.send('Input.imeSetComposition',{text:pinyin.slice(0,i),selectionStart:i,selectionEnd:i});
+   }
+   await ime.send('Input.insertText',{text:word});
+   expected+=word;
+   await expect(line).toContainText(expected);
+   await expect.poll(()=>saved(page)).toContain(expected);
+ }
+ await page.reload();
+ await expect(line).toContainText(expected);
+});
+
+test('an older focus read returning after autosave cannot rewind the line being edited',async({page})=>{
+ await seed(page,'Original line',true);
+ const line=page.locator('.cm-line').first();
+ await line.click();
+ await page.keyboard.press('End');
+ await page.evaluate(async()=>{
+   const request=navigator.locks.request.bind(navigator.locks);
+   const gate=new Promise<void>(done=>{(window as any).resumeRead=done;});
+   await new Promise<void>(started=>{
+     Object.defineProperty(navigator.locks,'request',{configurable:true,value:async(name:string,callback:LockGrantedCallback<unknown>)=>{
+       if(!name.startsWith('tubejot:'))return request(name,callback);
+       Reflect.deleteProperty(navigator.locks,'request');
+       const result=await request(name,callback);
+       started();
+       await gate;
+       return result;
+     }});
+     window.dispatchEvent(new Event('focus'));
+   });
+ });
+ await page.keyboard.insertText(' first');
+ await expect.poll(()=>saved(page)).toBe('Original line first');
+ await page.evaluate(()=>{(window as any).resumeRead();});
+ await page.waitForTimeout(100);
+ await page.keyboard.insertText(' second');
+ await expect.poll(()=>saved(page)).toBe('Original line first second');
+});

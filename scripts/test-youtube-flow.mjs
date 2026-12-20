@@ -3,7 +3,7 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
 const output=path.resolve('test-results/youtube-flow');await fs.mkdir(output,{recursive:true});
-const pictures=path.resolve('docs/screenshots/revision-2026-12-10');await fs.mkdir(pictures,{recursive:true});
+const pictures=path.join(output,'screenshots');await fs.mkdir(pictures,{recursive:true});
 const videos={aircAruvnKk:{title:'But what is a neural network?',author:'3Blue1Brown'},LPZh9BOjkQs:{title:'A second video in the same YouTube tab',author:'Source channel'}};
 const fixture=`<!doctype html><title>Stale DOM title - YouTube</title><h1 class="ytd-watch-metadata">Stale DOM title</h1><div id="channel-name"><a>Playlist owner — wrong author</a></div><div id="movie_player"><video class="html5-main-video" style="width:800px;height:450px"></video></div><div id="description-inline-expander">Truncated description</div><script>const videos=${JSON.stringify(videos)};document.getElementById('movie_player').getPlayerResponse=()=>{const id=new URL(location.href).searchParams.get('v');return {videoDetails:{videoId:id,title:videos[id].title,author:videos[id].author,shortDescription:${JSON.stringify('Full player description.\n00:00 Introduction\n00:12 Learning through examples')},lengthSeconds:'30'}};};</script>`;
 const results=[];
@@ -23,7 +23,7 @@ async function verify({missingBridge=false,keys=true,reloadExtension=false}={}){
     const setup=await context.newPage();await setup.goto(`chrome-extension://${id}/index.html`,{waitUntil:'domcontentloaded'});
     if(keys)await setup.evaluate(async()=>{const r=indexedDB.open('tubejot');const d=await new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});await new Promise(resolve=>{const tx=d.transaction('data','readwrite');tx.objectStore('data').put({supadataApiKey:'test-caption-key',aiApiKey:'test-model-key',aiBaseUrl:'https://api.deepseek.com',aiModel:'deepseek-v4-flash'},'settings');tx.oncomplete=resolve;});d.close();});
     const source=await context.newPage();await source.goto('https://www.youtube.com/watch?v=aircAruvnKk');
-    const sourceErrors=[];const session=await context.newCDPSession(source);await session.send('Runtime.enable');session.on('Runtime.exceptionThrown',event=>{const details=event.exceptionDetails;const urls=[details.url,...(details.stackTrace?.callFrames||[]).map(f=>f.url)];if(urls.some(url=>url?.includes(`chrome-extension://${id}/content.js`)))sourceErrors.push(details.exception?.description||details.text);});
+    const sourceErrors=[];const session=await context.newCDPSession(source);await session.send('Runtime.enable');session.on('Runtime.exceptionThrown',event=>{const details=event.exceptionDetails;const urls=[details.url,...(details.stackTrace?.callFrames||[]).map(f=>f.url)];if(urls.some(url=>url?.startsWith(`chrome-extension://${id}/`)))sourceErrors.push(details.exception?.description||details.text);});
     const sourceTab=await worker.evaluate(async()=>{const [tab]=await chrome.tabs.query({active:true,lastFocusedWindow:true});return tab.id;});
     if(missingBridge)await worker.evaluate(tabId=>chrome.scripting.executeScript({target:{tabId},func:()=>{globalThis.__tubejotBridgeInstalled=true;}}),sourceTab);
     let panel=await context.newPage();await panel.setViewportSize({width:510,height:1000});await source.bringToFront();
@@ -32,7 +32,7 @@ async function verify({missingBridge=false,keys=true,reloadExtension=false}={}){
     await panel.goto(`chrome-extension://${id}/sidepanel.html`,{waitUntil:'domcontentloaded'});
     await panel.getByRole('heading',{name:videos.aircAruvnKk.title,exact:true}).waitFor();
     assert.equal(await panel.locator('.video-author').innerText(),'3Blue1Brown');assert.equal(counts.oembed,0);
-    const bridgeState=await worker.evaluate(tabId=>chrome.tabs.sendMessage(tabId,{type:'TUBEJOT_PLAYER',action:'state'}),sourceTab);assert.equal(bridgeState.video.id,'aircAruvnKk');
+    const bridgeState=await panel.evaluate(tabId=>chrome.runtime.sendMessage({tabId,type:'TUBEJOT_SOURCE_COMMAND',action:'state'}),sourceTab);assert.equal(bridgeState.video.id,'aircAruvnKk');
     if(!keys){await panel.locator('.pipeline-feedback').getByRole('button',{name:'API settings',exact:true}).waitFor();await panel.waitForFunction(()=>document.querySelector('.cm-content')?.getAttribute('contenteditable')==='true');assert.equal(counts.transcript,0);await panel.screenshot({path:path.join(pictures,'sidebar-needs-api.png')});results.push({case:'No keys',passed:true,checks:['Actual source video recognized without credentials.','Missing API setup is visible while Notes remains editable.','No marketing/demo screen and no failed paid request.']});return;}
     await panel.waitForFunction(()=>document.querySelectorAll('.chapter-summary')[1]?.textContent?.includes('weights and biases'));await panel.waitForFunction(()=>!document.querySelector('.pipeline-feedback'));
     assert.equal(counts.transcript,1);assert.equal(counts.overview,1);

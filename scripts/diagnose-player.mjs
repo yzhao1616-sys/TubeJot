@@ -24,7 +24,7 @@ try{
   const playing=await youtube.locator('video').evaluate(v=>({time:v.currentTime,paused:v.paused,readyState:v.readyState}));
   await page.getByRole('button',{name:'Pause',exact:true}).click();
   await youtube.waitForFunction(()=>document.querySelector('video')?.paused);
-  await page.locator('iframe[title="YouTube video player"]').evaluate(el=>el.contentWindow.postMessage({tubejot:new URL(el.src).searchParams.get('token'),action:'seek',time:600},location.origin));
+  await page.locator('iframe[title="YouTube video player"]').evaluate(el=>el.contentWindow.postMessage(JSON.stringify({event:'command',func:'seekTo',args:[600,true],channel:'widget',id:'tubejot-player'}),'https://www.youtube.com'));
   await youtube.waitForFunction(()=>Math.abs(document.querySelector('video').currentTime-600)<2);
   console.log(JSON.stringify({livePlayback:playing,pauseAndSeek:await youtube.locator('video').evaluate(v=>({time:v.currentTime,paused:v.paused}))}));
   const frames=[];

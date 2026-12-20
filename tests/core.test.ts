@@ -99,3 +99,29 @@ describe('upstream compatibility and safe input',()=>{
   it.each([['https://youtu.be/aircAruvnKk?t=20','aircAruvnKk'],['https://www.youtube.com/watch?v=aircAruvnKk&list=anything','aircAruvnKk'],['https://evil.test/watch?v=aircAruvnKk',null],['javascript:alert(1)',null]])('parses %s', (input,expected)=>expect(videoId(input)).toBe(expected));
   it('supports hour searches without accepting invalid seconds',()=>{expect(parseTime('1:02:05')).toBe(3725);expect(parseTime('2:99')).toBeNull();});
 });
+
+describe('attachment migration and write ownership',()=>{
+  it('cannot change storage, including attachments, after takeover',async()=>{
+    const old=(await claim('switch','first'))!;
+    await claim('switch','second',true);
+    await expect(connectLocal('switch','![image](tubejot-assets/missing.png)',old)).rejects.toBeInstanceOf(LostLease);
+    expect(await (await db()).get('data','binding:switch')).toBeUndefined();
+  });
+  it('leaves the current note and storage in place when an attachment is missing',async()=>{
+    const dbHandle=await db(),lease=(await claim('switch','owner'))!;
+    await saveNote('switch','before',undefined,lease);
+    await put('binding:switch',{mode:'local'});
+    await expect(connectLocal('switch','![image](tubejot-assets/missing.png)',lease)).rejects.toThrow('Restore missing screenshots');
+    expect((await readNote('switch'))?.markdown).toBe('before');
+    expect(await dbHandle.get('data','binding:switch')).toEqual({mode:'local'});
+  });
+  it('moves the attachment and note into local storage together',async()=>{
+    const store=await db(),lease=(await claim('switch','owner'))!;
+    const text='![image](tubejot-assets/frame.png)';
+    await store.put('assets',{name:'frame.png',blob:new Blob(['data']),time:42},'switch:frame.png');
+    await connectLocal('switch',text,lease);
+    expect(await store.get('data','binding:switch')).toEqual({mode:'local'});
+    expect((await readNote('switch'))?.markdown).toBe(text);
+    expect(await (await store.get('assets','switch:frame.png')).blob.text()).toBe('data');
+  });
+});
