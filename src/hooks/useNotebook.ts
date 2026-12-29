@@ -1,3 +1,4 @@
+import {get,put} from '../storage/db';
 import {useEffect,useMemo,useState} from 'react';
 import {parts} from "../storage/document";
 import {useLatest,useReactive,useInterval,useEventListener,useLockFn} from 'ahooks';
@@ -12,7 +13,7 @@ export function useNotebook(id:string,template:string,format:(text:string)=>stri
   const [owner]=useState(()=>id+':'+crypto.randomUUID());
   const s=useReactive({
     markdown:template,record:undefined as NoteRecord|undefined,token:null as Lease|null,
-    dirty:false,revision:0,closed:false,parked:false,loadFailed:false,ready:false,
+    timestamps:false,dirty:false,revision:0,closed:false,parked:false,loadFailed:false,ready:false,
     mode:{mode:'local'} as Binding,conflict:null as string|null,status:'',recovery:[] as Draft[],
     timer:0,saving:null as Promise<boolean>|null
   });
@@ -85,6 +86,7 @@ export function useNotebook(id:string,template:string,format:(text:string)=>stri
       const {revision,record:previous}=s;
       s.mode=await notes.binding(id);
       const record=await notes.readNote(id);
+      if(!record&&!s.timestamps&&await notes.choseTimestamps(id))s.timestamps=true;
       if(s.closed||!action&&(s.saving||revision!==s.revision||previous!==s.record||!record))return;
       const conflict=record?.vaultConflict;
       if(!action&&(s.dirty||conflict!==undefined)){
@@ -106,6 +108,7 @@ export function useNotebook(id:string,template:string,format:(text:string)=>stri
       }
       if(changed&&!s.closed){
         const list=await notes.drafts(id);
+        if(!record&&list.length)s.timestamps=true;
         s.recovery=notes.recoveryChoices(list,record);
         const resume=open&&s.token&&notes.resumableDraft(list,record);
         if(resume&&!s.closed){
@@ -189,7 +192,7 @@ export function useNotebook(id:string,template:string,format:(text:string)=>stri
   const {body}=useMemo(()=>parts(raw),[raw]);
   // Finish files saved before either the transcript or the chapter list arrived.
   useEffect(()=>{
-    if(!s.ready||s.mode.mode!=='vault')return;
+    if(!s.ready||!s.record||s.mode.mode!=='vault')return;
     let cancelled=false;
     void Promise.resolve(s.saving).then(()=>{
       if(cancelled||s.closed||!s.token||s.dirty||s.conflict!==null||s.loadFailed||s.record?.pendingVault||s.record?.vaultUnavailable)return;
@@ -200,11 +203,36 @@ export function useNotebook(id:string,template:string,format:(text:string)=>stri
     });
     return()=>{cancelled=true;};
   },[s.ready,s.mode.mode,format]);
+  function unstarted(){
+    return s.ready&&!s.record&&!s.timestamps&&!s.dirty&&!s.loadFailed&&!s.closed&&!s.parked&&
+      s.mode.mode==='local'&&!s.recovery.length&&s.conflict===null;
+  }
+  async function start(body?:string){
+    const lease=s.token;
+    if(!lease||!unstarted())return false;
+    const text=body===undefined?undefined:parts(latest.current.template).header+body+'\n';
+    const created=await notes.startNotebook(id,lease,text);
+    if(s.closed||lease!==s.token)return false;
+    if(created&&body===undefined)s.timestamps=true;
+    else await load();
+    return created;
+  }
   function editBody(value:string){
     const {header,footer}=parts(current());
     edit(header+value+footer);
   }
-  return {...s,markdown:body,document:()=>latest.current.format(current()),currentBody:()=>parts(current()).body,editable:!!s.token&&s.ready&&!s.loadFailed,edit:editBody,flush,reload:()=>load(),takeover:()=>load('takeover'),
+  const previousKey="before-replace:"+id;
+  async function replaceBody(next:string,expected:string){
+    const lease=s.token,revision=s.revision;
+    const unchanged=()=>lease&&lease===s.token&&!s.closed&&!s.loadFailed&&s.conflict===null&&
+      revision===s.revision&&parts(current()).body===expected;
+    if(!unchanged()||!await flush()||!unchanged())return false;
+    await put(previousKey,expected);
+    if(!unchanged())return false;
+    editBody(next);
+    return flush();
+  }
+  return {...s,replaceBody,previousBody:()=>get<string>(previousKey),start,unstarted:unstarted(),markdown:body,document:()=>latest.current.format(current()),currentBody:()=>parts(current()).body,editable:!!s.token&&s.ready&&!s.loadFailed,edit:editBody,flush,reload:()=>load(),takeover:()=>load('takeover'),
     relinquish,resolve,lease:()=>s.token,dismissRecovery,restore:(text:string)=>{
       if(s.token){s.loadFailed=false;edit(text);dismissRecovery();}
     }};

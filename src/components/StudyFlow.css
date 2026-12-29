@@ -1,0 +1,104 @@
+.study-start {
+  display:flex; flex:1; align-items:center; justify-content:center;
+  flex-direction:column; gap:12px; min-height:0; padding:16px; overflow:auto;
+}
+.study-primary {
+  display:inline-flex; align-items:center; justify-content:center; gap:9px;
+  padding:13px 23px; border-radius:10px; color:white; background:var(--control,#232528);
+  font-size:15px; font-weight:600;
+}
+.study-primary:hover { background:var(--control-hover,#3b3e43); }
+.study-timestamps { font-size:13px; padding:6px; color:var(--muted); }
+.study-timestamps:hover { color:var(--ink); text-decoration:underline; }
+.study-menu { display:grid; justify-items:start; gap:10px; }
+.study-menu button { padding:6px 0; }
+.study-original select { max-width:100%; }
+.study-preview { margin-top:12px; max-height:52dvh; overflow:auto; }
+.app .study-preview .cm-scroller { padding:0; }
+.app .study-preview .cm-content { padding:6px!important; }
+.app .study-preview .image-zoom { display:none; }
+.app .study-preview .note-image img { cursor:default; }
+.app .note-editing-area.choosing > .paper { position:absolute; inset:0; visibility:hidden; }
+.app .note-editing-area.choosing > :is(.chapter-outline-trigger,.chapter-index) { display:none; }
+.app .note-editing-area.choosing .notes-rail { pointer-events:none; }
+.app .note-editing-area.choosing .icon-button { pointer-events:auto; }
+.app .note-editing-area.loading-note { visibility:hidden; }
+
+.app .notes-workspace > .notes-heading:has(.study-shortcut) {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex:none;
+  height:auto;
+  min-height:46px;
+  padding-block:7px;
+}
+
+.app.sidebar-view .notes-workspace > .notes-heading:has(.study-shortcut) {
+  padding-inline:18px;
+}
+.study-shortcut,.study-wait {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:7px;
+  min-height:32px;
+  padding:6px 14px;
+  border-radius:999px;
+  background:#25272b;
+  color:white;
+  line-height:1.4;
+  font-size:13px;
+  font-weight:600;
+}
+.study-shortcut svg,.study-primary svg {color:#ffae74}
+.study-shortcut:hover,.study-primary:hover {
+  background:#37393e;
+  box-shadow:0 3px 10px #25272b21;
+}
+.study-wait {
+  color:#8b3d19;
+  background:linear-gradient(110deg,#fff1e6 30%,#ffdcc1 48%,#fff1e6 66%);
+  background-size:250% 100%;
+  animation:study-light 2.4s ease-in-out infinite;
+}
+.study-wait time {font-variant-numeric:tabular-nums;font-weight:500}
+.paper:has(> .study-progress) {
+  display:flex;
+  flex-direction:column;
+  & > .markdown-editor {flex:1;min-height:0}
+}
+.study-progress,.study-changed {
+  background:#fff4e9;
+  color:#813a1b;
+  font-size:12px;
+  line-height:1.55;
+  border-radius:8px;
+  padding:8px 12px;
+}
+.study-changed {margin-bottom:12px}
+.study-progress {
+  display:flex;
+  align-items:center;
+  gap:4px 10px;
+  flex:none;
+  flex-wrap:wrap;
+  margin:10px 90px 0 16px;
+  max-width:740px;
+  padding:6px 10px;
+  min-height:40px;
+  & [role=status] {display:inline-flex;align-items:center;gap:6px;font-weight:600}
+  & .study-wait {background:none;animation:none;padding:0;min-height:28px;font-size:12px}
+  & .study-review {font-weight:600;text-decoration:underline;text-underline-offset:3px;margin-left:auto}
+  & .icon-button {width:24px;height:24px;color:inherit}
+}
+.app.sidebar-view .study-progress {margin-left:12px;margin-right:82px}
+@media(max-width:350px){
+  .app.sidebar-view .study-progress {margin-inline:8px 66px;padding-inline:6px;column-gap:5px}
+}
+@keyframes study-light {from{background-position:100%}to{background-position:0%}}
+@media(prefers-reduced-motion:reduce){
+  .study-wait,.study-wait .spinning {animation:none}
+}
+
+

@@ -10,10 +10,23 @@ export function time(seconds:number,totalMinutes=false) {
 }
 export const seconds=(stamp:string)=>stamp.split(':').reduce((a,n)=>a*60+Number(n),0);
 export const parseTime=(value:string)=>/^\d+(?::[0-5]\d){1,2}$/.test(value.trim())?seconds(value):null;
+const bili=/^bili-(BV[a-zA-Z0-9]{10}|av\d+)-p([1-9]\d*)$/;
+const red=/^xhs-([a-f0-9]{24})$/;
+export const externalVideo=(id:string)=>bili.test(id)||red.test(id);
 export function videoId(input:string){
   const url=URL.parse(input);
   let id=input.trim();
+  if(externalVideo(id))return id;
   if(url){
+    if(url.protocol==='https:'&&url.hostname==='www.bilibili.com'){
+      const code=url.pathname.match(/^\/video\/(BV[a-zA-Z0-9]{10}|av\d+)(?:\/|$)/)?.[1];
+      const part=url.searchParams.get('p')||'1';
+      return code&&/^[1-9]\d*$/.test(part)?'bili-'+code+'-p'+part:null;
+    }
+    if(url.protocol==='https:'&&url.hostname==='www.xiaohongshu.com'){
+      const code=url.pathname.match(/^\/(?:explore|discovery\/item|search_result|user\/profile\/[^/]+)\/([a-f0-9]{24})\/?$/i)?.[1];
+      return code?'xhs-'+code.toLowerCase():null;
+    }
     if(url.hostname==='youtu.be')id=url.pathname.split('/')[1];
     else if(/^(?:www\.|m\.)?youtube\.com$/.test(url.hostname))
       id=url.searchParams.get('v')||url.pathname.match(/^\/(?:shorts|embed|live)\/([\w-]+)/)?.[1]||'';
@@ -21,11 +34,16 @@ export function videoId(input:string){
   }
   return /^[\w-]{11}$/.test(id)?id:null;
 }
-export const watchUrl = (id: string, seconds = 0) => `https://www.youtube.com/watch?v=${id}${seconds ? `&t=${Math.floor(seconds)}s` : ''}`;
+export function watchUrl(id:string,seconds=0){
+  const b=bili.exec(id),x=red.exec(id),t=Math.floor(seconds);
+  if(b)return 'https://www.bilibili.com/video/'+b[1]+'/?p='+b[2]+(t?'&t='+t:'');
+  if(x)return 'https://www.xiaohongshu.com/explore/'+x[1]+(t?'?t='+t:'');
+  return 'https://www.youtube.com/watch?v='+id+(t?'&t='+t+'s':'');
+}
 export const timestampLink = (id: string, seconds: number) => `[${time(seconds)}](${watchUrl(id, seconds)})`;
 export function initialNote({id,title}:Video,chapters:Chapter[],language:Language,translated:Translations={}){
   const url=watchUrl(id);
-  return `---\ntitle: ${JSON.stringify(title)}\nsource: ${url}\nvideo_id: ${id}\ntags: [tubejot]\n---\n\n<!-- tubejot:video-info -->\n![](${url})\n\n<!-- /tubejot:video-info -->\n\n` +
+  return `---\ntitle: ${JSON.stringify(title)}\nsource: ${url}\nvideo_id: ${id}\ntags: [tubejot]\n---\n\n<!-- tubejot:video-info -->\n${externalVideo(id)?'[打开原视频]':'![]'}(${url})\n\n<!-- /tubejot:video-info -->\n\n` +
     (chapters.length ? chapters.map((c, i) => `## ${timestampLink(id, c.timestampSeconds)} ${language === 'zh' ? translated[`chapter-${i}-title`] || c.title : c.title}\n\n\n`).join('') : '## My notes\n\n');
 }
 // The selected language is resolved at insertion, never again at save/export time.

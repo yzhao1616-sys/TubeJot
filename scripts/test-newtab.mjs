@@ -31,6 +31,7 @@ try{
   await panel.getByRole('heading',{name:title,exact:true}).waitFor();await panel.waitForFunction(()=>document.querySelector('.cm-content')?.getAttribute('contenteditable')==='true');
   const positioned=await panel.evaluate(tabId=>chrome.runtime.sendMessage({tabId,type:'TUBEJOT_SOURCE_COMMAND',action:'seek',time:137.25,videoId:'aircAruvnKk'}),sourceTab);assert.equal(positioned.time,137.25);
   await panel.getByRole('button',{name:'双语',exact:true}).click();
+  await panel.getByRole('button',{name:'Start with timestamps',exact:true}).click();
   const editor=panel.getByRole('textbox',{name:'Note editor'});await editor.click();await panel.keyboard.press('Control+End');await panel.keyboard.insertText('\nKeep this note in the sidebar.');
   await panel.getByRole('button',{name:'Settings',exact:true}).click();
   await panel.getByRole('dialog',{name:'Settings',exact:true}).waitFor();

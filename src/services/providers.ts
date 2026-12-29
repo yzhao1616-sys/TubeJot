@@ -20,19 +20,20 @@ export function provider(s:Settings,translation=false){
   const value=(field:'Model'|'ApiKey'|'BaseUrl')=>translation&&s[`translation${field}`]||s[`ai${field}`];
   return {model:value('Model'),base:value('BaseUrl'),key:value('ApiKey')};
 }
-type Completion={maxTokens?:number;temperature?:number;responseFormat?:unknown;messages:{role:string;content:string}[]};
-export async function requestAiCompletion({temperature=.7,maxTokens=8192,responseFormat,messages}:Completion){
+type Completion={study?:boolean;service?:ReturnType<typeof provider>;maxTokens?:number;temperature?:number;responseFormat?:unknown;messages:{role:string;content:string}[]};
+export async function requestAiCompletion({study=false,service,temperature=.7,maxTokens=8192,responseFormat,messages}:Completion){
   const translation=[.2,.3].includes(temperature);
-  const {model,key,base}=provider(await getSettings(),translation),url=providerUrl(base);
+  const {model,key,base}=service??provider(await getSettings(),translation),url=providerUrl(base);
   const body={model,messages,temperature,max_tokens:maxTokens,response_format:responseFormat,
     thinking:url.hostname==='api.deepseek.com'?{type:'disabled'}:undefined};
   for(let attempt=0;;attempt++){
-    const response=await fetch(url,{method:'POST',signal:AbortSignal.timeout(120000),
+    const response=await fetch(url,{method:'POST',signal:AbortSignal.timeout(study?420000:120000),
       headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},body:JSON.stringify(body)});
     const {status}=response;
     if(!response.ok)throw Object.assign(new Error(`AI provider returned ${status}. Check API settings or try again.`),{status});
     const choice=(await response.json()).choices?.[0],text=choice?.message?.content;
     if(typeof text!=='string'||!text.trim())throw Object.assign(new Error('The AI provider returned an empty response.'),{code:'EMPTY_AI_RESPONSE'});
+    if(study)ensure(!choice.finish_reason||choice.finish_reason==='stop','Study notes were incomplete. No changes made.');
     if(!translation&&!responseFormat)return {text};
     try{
       if(choice.finish_reason!=='length'){parseLooseJson(text);return {text};}

@@ -294,3 +294,29 @@
 }
 .app .chapter-note-link { color:inherit; text-decoration:underline; text-decoration-color:#a9adb1; text-underline-offset:3px; cursor:pointer
 }
+
+/* Detached notebook keeps the editor and outline independently scrollable. */
+.app.full-view.notes-view {
+  & > .app-header { top: 6px; left:auto; right:12px; }
+  & .workspace-grid {
+    height:100dvh;
+    max-width:none;
+    margin:auto;
+    padding:42px var(--watch-edge) 0;
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:minmax(0,1fr);
+    gap:clamp(16px,3vw,48px);
+  }
+  & .center-column { grid-area:1 / -2; width:100%; max-width:1040px; justify-self:center; border:0; background:transparent; }
+  & .video-heading-row { padding:0 0 14px; }
+  & .video-heading-row h1 { overflow-wrap:anywhere; }
+  & .notes-heading { display:none; }
+  & .notes-workspace { flex:1; min-height:0; }
+  & .left-column { grid-area:1 / 1; display:flex; width:100%; margin:0; padding:0 0 14px; }
+  & .reading-title { min-height:40px; }
+  & .chapter-summary { display:none; }
+  & .chapter-item[aria-current=true] .chapter-summary { display:block; }
+  @media (min-width:740px) {
+    & .workspace-grid { grid-template-columns:clamp(232px,29%,350px) minmax(0,1fr); }
+  }
+}

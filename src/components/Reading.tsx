@@ -5,6 +5,7 @@ import type {Language,Chapter,Segment,Translations} from '../models';
 import {parseTime,time} from '../utils';
 
 interface Reading {
+  scan?:()=>void;progress?:number;stop?:()=>void;scanned?:boolean;
   translations:Translations;language:Language;time:number;seek:(time:number)=>void;
   visible:boolean;busy:boolean;error?:string;refresh:()=>void;
 }
@@ -25,10 +26,11 @@ function useReading(props:Reading,title:string,active:number,count:number,follow
     const frame=requestAnimationFrame(()=>reveal(active));
     return()=>cancelAnimationFrame(frame);
   },[active,visible,follow,count,language,translations]);
-  const header=<header className="reading-title"><h2>{title}</h2>
-    {icon(transcript?'Refresh transcript':'Regenerate overview',refresh,<RefreshCw size={15} className={busy?'spinning':''}/>,{disabled:busy})}
+  const header=<header className="reading-title"><h2>{title}{props.scanned?' · OCR':''}</h2>
+    {icon(transcript?'Refresh transcript':'Regenerate overview',refresh,<RefreshCw size={15} className={busy?'spinning':''}/>,{disabled:busy||props.progress!=null})}
   </header>;
-  const failure=error&&group('inline-error',error,action('Try again',refresh,'',busy));
+  const failure=props.progress!=null?group('inline-error','识别画面字幕 '+props.progress+'%',action('停止',props.stop!)):
+    error&&group('inline-error',error,action('Try again',refresh,'',busy),props.scan&&action('暂停并扫描顶部英文字幕',props.scan));
   function parallel(id:string,text:string){
     const translated=translations[id];
     return <>{language!=='zh'&&<span className="original-text">{text}</span>}{language!=='original'&&<span className={`translated-text ${translated?'':'pending'}`}>{translated||'Translation not available'}</span>}</>;
@@ -75,3 +77,4 @@ export function Transcript(props:Reading&{segments:Segment[];follow:boolean;setF
     <footer className="transcript-footer">{toggle('Auto-follow',follow,()=>setFollow(!follow))}{!follow&&action(<><ArrowDownToLine size={13}/>Follow playback</>,()=>{setQuery('');setFollow(true);reveal(active);})}</footer>
   </section>;
 }
+

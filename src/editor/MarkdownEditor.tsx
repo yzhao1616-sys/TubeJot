@@ -48,13 +48,36 @@ class Preview extends WidgetType {
     if(url)URL.revokeObjectURL(url);
   }
 }
-function picture(view:EditorView,id:string,name:string,alt:string){
+function media(alt:string,label:string){
   const root=element('span','note-image');
   Object.assign(root,{role:'img',ariaLabel:alt||'Video screenshot'});
   const img=Object.assign(new Image(),{alt,draggable:false});
   const zoom=element('button','image-zoom','⤢');
-  Object.assign(zoom,{type:'button',title:'Enlarge screenshot',ariaLabel:'Enlarge screenshot'});
+  Object.assign(zoom,{type:'button',title:label,ariaLabel:label});
   root.append(img,zoom);
+  return {root,img};
+}
+function diagram(view:EditorView,source:string){
+  const {root,img}=media('Knowledge diagram','Enlarge diagram');
+  img.style.maxWidth='100%';
+  const fallback=()=>{
+    URL.revokeObjectURL(img.src);
+    root.replaceChildren(element('pre','md-code-line',source));
+    view.requestMeasure();
+  };
+  import('beautiful-mermaid').then(({renderMermaidSVG})=>{
+    if(!root.isConnected)return;
+    if(!/^(?:flowchart|graph)\s+(?:TD|TB|LR|BT|RL)\b/.test(source)||source.length>6000)return fallback();
+    const svg=renderMermaidSVG(source,{font:'Arial',padding:12,fg:'#232528',bg:'#ffffff'})
+      .replace(/@import[^\n]+/g,'');
+    img.onload=()=>view.requestMeasure();
+    img.onerror=fallback;
+    img.src=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
+  }).catch(fallback);
+  return root;
+}
+function picture(view:EditorView,id:string,name:string,alt:string){
+  const {root,img}=media(alt,'Enlarge screenshot');
   getAsset(id,name).then(blob=>{
     if(!root.isConnected)return;
     if(!blob){img.alt='Screenshot file is missing. Reconnect your Vault or restore the attachment.';return;}
@@ -66,6 +89,25 @@ function picture(view:EditorView,id:string,name:string,alt:string){
 function anchor(label:string,href:string){
   return Object.assign(element('a',parseTime(label)===null?'note-link':'timestamp-chip',label),{href,target:'_blank',rel:'noopener noreferrer'});
 }
+export function StudyPreview({id,text,seek}:{id:string;text:string;seek:(at:number)=>void}){
+  const root=useRef<HTMLDivElement>(null);
+  const latestSeek=useLatest(seek);
+  useLayoutEffect(()=>{
+    const view=new EditorView({parent:root.current!,doc:text,extensions:[
+      ...permissions(true),EditorView.lineWrapping,livePreview(id),
+      EditorView.domEventHandlers({click({target}){
+        const link=(target as HTMLElement).closest<HTMLAnchorElement>('a.timestamp-chip');
+        const at=link&&seekTime(link.href,id);
+        if(at==null)return false;
+        latestSeek.current(at);
+        return true;
+      }})
+    ]});
+    return()=>view.destroy();
+  },[id,text]);
+  return <div className="study-preview" ref={root}/>;
+}
+
 function livePreview(id:string){
   function render(state:EditorState){
     const ranges:Range<Decoration>[]=[],{doc}=state,selection=state.selection.main;
@@ -84,6 +126,16 @@ function livePreview(id:string){
         let end=2;
         while(end<=doc.lines&&doc.line(end).text!=='---')end++;
         if(end<=doc.lines){hide(doc.line(end).to,'note-properties','Video properties');n=end;continue;}
+      }
+      if(!fenced&&text.trim()==='```mermaid'){
+        let end=n+1;
+        while(end<=doc.lines&&doc.line(end).text.trim()!=='```')end++;
+        if(end<=doc.lines&&end>n+1){
+          const source=state.sliceDoc(to+1,doc.line(end).from).trim();
+          replace(from,doc.line(end).to,view=>diagram(view,source),true);
+          n=end;
+          continue;
+        }
       }
       if(/^\s*(```|~~~)/.test(text)){fenced=!fenced;style('md-fence');continue;}
       if(fenced){style('md-code-line');continue;}
@@ -291,7 +343,7 @@ export function useEditor(id:string,note:ReturnType<typeof useNotebook>,seek:(n:
     else change(from,to,text);
   }
   const element=<div className="markdown-editor"><div className="editor-mount" ref={mount}/>
-    {image&&<dialog className="screenshot-preview" ref={lightbox} aria-label="Screenshot preview"
+    {image&&<dialog className="screenshot-preview" ref={lightbox} aria-label={image.alt==='Knowledge diagram'?'Diagram preview':'Screenshot preview'}
       onClose={()=>{setImage(undefined);session.view.focus();}}
       onClick={e=>{if(e.target===e.currentTarget)e.currentTarget.close();}}>
       <button aria-label="Close preview" onClick={()=>lightbox.current?.close()}>×</button>
@@ -299,5 +351,12 @@ export function useEditor(id:string,note:ReturnType<typeof useNotebook>,seek:(n:
     </dialog>}{link&&<div className="note-link-popover" role="dialog" aria-label="Link" style={{left,top}}>
     {editing?<form onSubmit={saveLink}><label>Text<input name="label" defaultValue={link.textContent??''}/></label><label>URL<input name="href" defaultValue={link.href}/></label>{error&&<p role="alert">{error}</p>}<div><button type="button" onClick={close}>Cancel</button><button type="submit">Save</button></div></form>:<><a href={link.href} target="_blank" rel="noopener noreferrer">{link.href}</a><button aria-label="Copy link" onClick={()=>void navigator.clipboard.writeText(link.href).catch(()=>popup.error='Could not copy this link.')}>Copy</button>{!readOnly&&<button onClick={()=>popup.editing=true}>Edit</button>}<button aria-label="Close link" onClick={close}>×</button>{error&&<p role="alert">{error}</p>}</>}
   </div>}</div>;
-  return {element,insert:insertText,highlight,scrollTo,reading};
+  function append(text:string){
+    const view=session.view;
+    if(!view.dom.isConnected||view.state.readOnly)return false;
+    const end=view.state.doc.length;
+    view.dispatch({changes:{from:end,insert:(end?'\n\n':'')+text+'\n'}});
+    return true;
+  }
+  return {element,append,hasFocus:()=>session.view.hasFocus,cursor:()=>session.cursor?session.view.state.selection.main.head:undefined,insert:insertText,highlight,scrollTo,reading};
 }

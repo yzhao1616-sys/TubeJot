@@ -1,6 +1,6 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {useReactive,useRequest,useDebounceFn,useEventListener,useMemoizedFn} from 'ahooks';
-import {ArrowUpRight,BookOpen,Clock3,Download,FileText,LoaderCircle,Maximize2,Pause,Play,Settings as SettingsIcon,Settings2,X,Youtube,FolderSync} from 'lucide-react';
+import {ScanLine,PanelsTopLeft,SkipBack,SkipForward,ArrowUpRight,BookOpen,Clock3,Download,FileText,LoaderCircle,Maximize2,Pause,Play,Settings as SettingsIcon,Settings2,X,Youtube,FolderSync} from 'lucide-react';
 import type {Language} from './models';
 import {Brand,Dialog,group,action,icon,toggle} from './components/Controls';
 import {Overview,Transcript} from './components/Reading';
@@ -8,14 +8,16 @@ import {tools,useSettings} from './components/SettingsDialog';
 import {useEditor} from './editor/MarkdownEditor';
 import {useNotebook,pendingSync} from './hooks/useNotebook';
 import {useVideoContent} from './hooks/useVideoContent';
-import {type Source,activeTab,extension,panel,params,sidebar,usePlayer,request} from './hooks/usePlayer';
+import {type Source,activeTab,detached,extension,panel,params,sidebar,usePlayer,request} from './hooks/usePlayer';
 import {getSettings} from './services/providers';
 import {metadata} from './services/content';
+import {useStudyFlow} from './components/StudyFlow';
+import {slideDetector} from './services/slides';
 import {capture} from './services/screenshot';
 import {exportToFolder,readNote,storeAsset} from './storage/notes';
 import {vaultMarkdown} from './storage/document';
 import {put} from './storage/db';
-import {ensure,download,excerptMarkdown,filename,headings,initialNote,timestampLink,time,videoId,watchUrl} from './utils';
+import {ensure,externalVideo,download,excerptMarkdown,filename,headings,initialNote,timestampLink,time,videoId,watchUrl} from './utils';
 import {demoNote,demoVideo} from './demo';
 
 const languages={original:'Original',zh:sidebar?'中文':'Chinese',bilingual:sidebar?'双语':'Bilingual'};
@@ -57,12 +59,19 @@ export function App(){
     if(panel){
       const active=await request('ACTIVE_SOURCE');
       if(active?.video?.id)return select(active);
-      ensure(initial,'Select a YouTube video tab, then try again.');
+      ensure(initial,'Select a supported video tab, then try again.');
     }
     const value=initial?params.get('v'):input;
     if(!value)return;
     const id=videoId(value);
     ensure(id,'Paste a valid YouTube video link or an 11-character video ID.');
+    if(externalVideo(id)&&!detached){
+      ensure(extension,'请在视频播放页打开 TubeJot。');
+      const url=value.startsWith('https://')?value:watchUrl(id);
+      if(panel)await chrome.tabs.update({url});
+      else location.assign(url);
+      return;
+    }
     const video=await metadata(id);
     const tab=panel?await activeTab():null;
     if(tab?.id&&videoId(tab.url||'')!==id)await chrome.tabs.update(tab.id,{url:watchUrl(id)});
@@ -72,7 +81,7 @@ export function App(){
   const services=config.dialog(),setup=()=>config.show('services');
   if(panel||loading)return group('sidebar-connection',
     panel&&<header><Brand/>{icon('API services',setup,<SettingsIcon size={18}/>)}</header>,
-    <main>{loading?<><LoaderCircle className="spinning" size={22}/><h1>{panel?'Connecting to YouTube…':'Opening your notebook…'}</h1>{panel&&<p>Detecting the video in your current tab.</p>}</>:<><Youtube size={28}/><h1>Open a YouTube video</h1><p>{error?.message||'TubeJot automatically loads the current video, its transcript and overview.'}</p>{action('Retry connection',()=>run(false),'secondary')}</>}</main>,
+    <main>{loading?<><LoaderCircle className="spinning" size={22}/><h1>{panel?'Connecting to video…':'Opening your notebook…'}</h1>{panel&&<p>Detecting the video in your current tab.</p>}</>:<><Youtube size={28}/><h1>Open a video</h1><p>{error?.message||'YouTube · Bilibili · 小红书'}</p>{action('Retry connection',()=>run(false),'secondary')}</>}</main>,
     services
   );
   return <div className={`welcome ${sidebar?'sidebar-welcome':''}`}><header className="app-header"><Brand/><span className="header-tagline">A little space for big ideas.</span></header>
@@ -81,7 +90,7 @@ export function App(){
       <p className="welcome-description">A quiet space for your notes, the words worth saving,<br className="desktop-only"/> and the moments you want to come back to.</p>
       <form className="video-form" onSubmit={e=>{e.preventDefault();run(false);}}>
         <Youtube size={22}/>
-        <input aria-label="YouTube video URL" placeholder="Paste a YouTube link to begin…" value={input} onChange={e=>setInput(e.target.value)}/>
+        <input aria-label="YouTube video URL" placeholder="YouTube · Bilibili · 小红书" value={input} onChange={e=>setInput(e.target.value)}/>
         <button className="primary" disabled={!input.trim()}><ArrowUpRight size={19}/><span>Open video</span></button></form>
     {error&&<p className="form-error" role="alert">{error.message}</p>}{action(<>Take a look around with a sample video <ArrowUpRight size={14}/></>,()=>open(),'demo-link')}{group('welcome-features',
     <span><FileText size={16}/>Your notes, in Markdown</span>,
@@ -94,11 +103,12 @@ export function App(){
 
 function Workspace({source,config}:{source:Source;config:ReturnType<typeof useWorkspace>}){
   const {video}=source,{id}=video,demo=video===demoVideo;
+  const external=externalVideo(id);
   const {settings,show,dialog,beforeSwitch}=config;
   const preferred=params.get('lang')||localStorage.getItem(languageKey)||'original';
   const ui=useReactive({
     language:(Object.hasOwn(languages,preferred)?preferred:'original') as Language,
-    tab:'Notes',transcript:false,follow:true,index:false,toast:'',width:innerWidth,owner:''
+    autoShots:false,tab:'Notes',transcript:false,follow:true,index:false,toast:'',width:innerWidth,owner:''
   });
   function setLanguage(lang:Language){
     ui.language=lang;
@@ -108,7 +118,7 @@ function Workspace({source,config}:{source:Source;config:ReturnType<typeof useWo
   const player=usePlayer(source,demo);
   const {language,tab,transcript,follow,index,toast,width}=ui;
   const {time:now,playing,iframe,tabId:sourceTab}=player;
-  const wide=!sidebar&&width>=1024,split=!sidebar&&width>=1240;
+  const wide=!sidebar&&width>=1024,split=!sidebar&&width>=(detached?740:1240);
   const views=[!split&&'Overview','Notes',(sidebar||!wide&&transcript)&&'Transcript'];
   useEventListener('resize',()=>ui.width=innerWidth);
   useEffect(()=>{if(!views.includes(tab))ui.tab='Notes';},[wide,split]);
@@ -127,7 +137,7 @@ function Workspace({source,config}:{source:Source;config:ReturnType<typeof useWo
   function notify(message:string){ui.toast=message;hide();}
   const warn=(e:Error)=>notify(e.message);
   const run=(work:()=>Promise<unknown>)=>()=>work().catch(warn);
-  const {captions,analysis,chapters,translations,overviewTranslations,segments,waiting}=useVideoContent(video,settings,demo,language,notify);
+  const {captions,analysis,chapters,translations,overviewTranslations,segments,waiting}=useVideoContent(video,settings,demo,language,notify,sourceTab);
   const template=useMemo(()=>demo?demoNote:initialNote(video,chapters,language,overviewTranslations),[video,analysis.value,demo]);
   const noteId=demo?'demo:'+id:id;
   const format=useMemo(()=>(text:string)=>vaultMarkdown(text,video,chapters,captions.value?.raw??[]),
@@ -144,6 +154,13 @@ function Workspace({source,config}:{source:Source;config:ReturnType<typeof useWo
   const outline=useMemo(()=>headings(markdown),[markdown]);
   const seek=(seconds:number)=>{ui.follow=true;void player.seek(seconds).catch(warn);};
   const editor=useEditor(id,note,seek);
+  useEffect(()=>{
+    if(!editable||!params.has('cursor'))return;
+    const cursor=Number(params.get('cursor'));
+    params.delete('cursor');
+    history.replaceState(null,'','?'+params);
+    if(Number.isSafeInteger(cursor)&&cursor>=0&&cursor<=markdown.length)editor.scrollTo(cursor);
+  },[editable]);
   const current=outline.findLastIndex(h=>h.from<=editor.reading);
   function insert(text:string){
     const chapter=chapters.findLast(c=>c.timestampSeconds<=now);
@@ -170,16 +187,66 @@ function Workspace({source,config}:{source:Source;config:ReturnType<typeof useWo
       notify('Markdown and attachments exported');
     }else{download(note.document(),filename(video));notify('Markdown exported');}
   }
-  const {run:screenshot,loading:capturing}=useRequest(async()=>{
+  const study=useStudyFlow({id:noteId,sourceVersion:id.startsWith("bili-")?captions.value?.version:undefined,video,cues:captions.value?.raw??segments,note,seek,configured:!!settings.aiApiKey,
+    editing:editor.hasFocus,setup:()=>show('services'),warn});
+  const {generating}=study;
+  const choosing=study.first;
+  async function saveFrame(automatic=false){
     ensure(!demo,'Open a real video in the Chrome extension to capture a screenshot.');
-    const asset=await capture(id,player.clock,sidebar,iframe.current,sourceTab);
+    const asset=await capture(id,player.clock,sidebar,iframe.current,sourceTab,automatic);
+    if(automatic&&!ui.autoShots)return;
     const lease=note.lease();
     ensure(lease,'Take over editing before inserting a screenshot.');
     await storeAsset(noteId,asset,lease);
     const stamp=settings.screenshotTimestamp?'\n'+timestampLink(id,asset.time):'';
-    insert(`\n![Video frame at ${time(asset.time)}](tubejot-assets/${asset.name})${stamp}\n`);
-    notify('Screenshot inserted');
+    const image=`\n![Video frame at ${time(asset.time)}](tubejot-assets/${asset.name})${stamp}\n`;
+    if(automatic){
+      if(ui.autoShots)editor.append(image);
+    }else{
+      insert(image);
+      notify('Screenshot inserted');
+    }
+  }
+  const {run:screenshot,loading:capturing}=useRequest(()=>saveFrame(),{manual:true,onError:warn});
+  const sampleFrame=useMemoizedFn(async(detect:ReturnType<typeof slideDetector>)=>{
+    if(!playing||!player.ready||capturing||!editable||!ui.autoShots)return;
+    const frame=await request('SOURCE_COMMAND',{tabId:sourceTab,videoId:id,action:'sample'});
+    if(ui.autoShots&&detect(frame))await saveFrame(true);
+  });
+  useEffect(()=>{
+    if(!ui.autoShots||!external||!sourceTab)return;
+    const detect=slideDetector();
+    let pending=false;
+    const timer=window.setInterval(async()=>{
+      if(pending)return;
+      pending=true;
+      try{await sampleFrame(detect);}
+      catch{ui.autoShots=false;notify('无法读取当前视频帧，自动截图已停止。');}
+      finally{pending=false;}
+    },1500);
+    return()=>{clearInterval(timer);ui.autoShots=false;};
+  },[ui.autoShots,sourceTab]);
+  const autoShots=external&&settings.visible.screenshot&&icon('自动截图 · 画面变化并稳定后添加到笔记末尾',
+    ()=>ui.autoShots=!ui.autoShots,<ScanLine size={18}/>,
+    {'aria-pressed':ui.autoShots,disabled:!editable&&!ui.autoShots});
+  const {run:switchNotes,loading:switching}=useRequest(async()=>{
+    ensure(!capturing&&!generating,'Finish the current operation before changing views.');
+    ensure(editable&&conflict===null,'Take over editing before changing views.');
+    ensure(await note.relinquish(),'Save your note before switching views.');
+    try{
+      const transfer={videoId:id,language,time:player.clock(),playing,tabId:sourceTab,cursor:editor.cursor()};
+      if(detached){
+        const state=await request('SOURCE_COMMAND',{tabId:sourceTab,videoId:id,action:'state'});
+        await request('TO_WORKSPACE',{...transfer,time:state.time,playing:state.playing,detached:true});
+        window.close();
+      }else{
+        await put('video:'+id,video);
+        await request('OPEN_NOTES',{...transfer,fromWatch:!sidebar});
+      }
+    }catch(error){await note.takeover();throw error;}
   },{manual:true,onError:warn});
+  const notesSwitch=extension&&!demo&&!(external&&detached)&&icon(detached?'Return to Watch View':'Open Notes View',switchNotes,
+    <PanelsTopLeft size={18}/>,{disabled:switching||capturing||generating||!editable});
   const navigate=run(async()=>{
     const transfer={videoId:id,language,time:now};
     const opening=!sidebar&&extension&&request('OPEN_SIDEBAR',{...transfer,video});
@@ -217,11 +284,11 @@ function Workspace({source,config}:{source:Source;config:ReturnType<typeof useWo
   const tabs=<nav className="workspace-tabs" aria-label="Workspace views">{views.map(name=>name&&<button key={name} aria-selected={tab===name} onClick={()=>{ui.tab=name;if(name==='Notes')void note.reload();}}>{name}</button>)}</nav>;
   const {error,retry}=captions.error?captions:analysis;
   const busy=captions.busy||analysis.busy||waiting;
-  const heading=<>{videoHeading}{!demo&&(busy||error)&&<div className={`pipeline-feedback ${error?'needs-attention':''}`} role="status">
+  const heading=<>{videoHeading}{!demo&&!(external&&captions.error)&&(busy||error)&&<div className={`pipeline-feedback ${error?'needs-attention':''}`} role="status">
     {busy?<><LoaderCircle size={14} className="spinning"/><span>{captions.busy?'Loading transcript…':'Transcript ready · Generating overview…'}</span></>:<>
       <span>{error}</span>{action('API settings',()=>show('services'))}{action('Retry',retry)}
     </>}
-  </div>}{tabs}</>;
+  </div>}{(!detached||!split)&&tabs}</>;
   const actions={
     timestamp:()=>{insert(` ${timestampLink(id,now)} `);notify('Timestamp inserted');},
     screenshot,
@@ -252,16 +319,17 @@ function Workspace({source,config}:{source:Source;config:ReturnType<typeof useWo
     if(!settings.visible[key])return null;
     const spinning=key==='screenshot'&&capturing;
     const Icon=spinning?LoaderCircle:key==='play'&&playing?Pause:glyph;
-    return icon(key==='play'?(playing?'Pause':'Play'):name,actions[key],<Icon size={18} strokeWidth={1.65} className={spinning?'spinning':''}/>,{key,onMouseDown:e=>e.preventDefault(),disabled:key!=='play'&&!editable||spinning});
+    return icon(key==='play'?(playing?'Pause':'Play'):name,actions[key],<Icon size={18} strokeWidth={1.65} className={spinning?'spinning':''}/>,{key,onMouseDown:e=>e.preventDefault(),disabled:key!=='play'&&!editable||spinning||detached&&!player.ready&&key!=='highlight'});
   });
-  return <div className={`app ${sidebar?'sidebar-view':'full-view'} tab-${tab.toLowerCase()}`}>
+  return <div className={`app ${sidebar?'sidebar-view':'full-view'} ${detached?'notes-view':''} tab-${tab.toLowerCase()}`}>
     {!sidebar&&<header className="app-header">{group('header-right',
-      icon('Open Sidebar View',navigate,headerIcon('M15 4v16',true)),
-      icon('Toggle full transcript',toggleTranscript,headerIcon('M8 4H4v16h4m8-16h4v16h-4M9 8h6m-6 4h6m-6 4h6'),{'aria-pressed':transcript,'aria-expanded':transcript,'aria-controls':'full-transcript'})
+            notesSwitch,
+      !detached&&icon('Open Sidebar View',navigate,headerIcon('M15 4v16',true)),
+      !detached&&icon('Toggle full transcript',toggleTranscript,headerIcon('M8 4H4v16h4m8-16h4v16h-4M9 8h6m-6 4h6m-6 4h6'),{'aria-pressed':transcript,'aria-expanded':transcript,'aria-controls':'full-transcript'})
     )}</header>}
     {sidebar&&heading}
     <main className="workspace-grid">{(sidebar||split)&&<aside className="left-column">{left}</aside>}
-      {!sidebar&&group('video-area',
+      {!sidebar&&!detached&&group('video-area',
         group('video-player',
           demo?demoPlayer():<iframe onLoad={player.onLoad} ref={iframe} src={player.src||undefined} referrerPolicy="strict-origin-when-cross-origin" title="YouTube video player" allow="autoplay; encrypted-media; picture-in-picture; fullscreen"/>
         ),
@@ -271,10 +339,10 @@ function Workspace({source,config}:{source:Source;config:ReturnType<typeof useWo
         ),
         playerError
       )}
-      <section className="center-column">{sidebar&&playerError}
+      <section className="center-column">{(sidebar||detached)&&playerError}
       {!sidebar&&heading}
       {!sidebar&&inline&&group('inline-reading',inline)}
-      <section className="notes-workspace" hidden={!sidebar&&tab!=='Notes'}><header className="notes-heading"><h2>Notes</h2></header>
+      <section className="notes-workspace" hidden={!sidebar&&tab!=='Notes'}><header className="notes-heading"><h2>Notes</h2>{ready&&study.shortcut}</header>
         {!editable&&ready&&!loadFailed&&group('readonly-banner',<span>Another view is editing this note.</span>,action('Take over editing',run(note.takeover),''))}
         {recovery.length>0&&ready&&group('recovery-banner',
           recovery.length>1?<select aria-label="Saved draft" value={draft.owner} onChange={e=>ui.owner=e.target.value}>{recovery.map(d=><option key={d.owner} value={d.owner}>{new Date(d.savedAt).toLocaleString()} · {d.reason}</option>)}</select>:<span>A saved draft is available.</span>,
@@ -282,14 +350,19 @@ function Workspace({source,config}:{source:Source;config:ReturnType<typeof useWo
           action('Download draft',()=>download(draft.markdown,'TubeJot-recovery.md'),''),
           icon('Dismiss recovery',note.dismissRecovery,<X size={13}/>)
         )}
-        {group('note-editing-area',
-          group('paper',editor.element),
+        {group('note-editing-area'+(!ready?' loading-note':choosing?' choosing':''),
+          study.entry,
+          group('paper',study.progress,editor.element),
           <button style={{'--note-mark-count':outline.length} as import('react').CSSProperties} className="chapter-outline-trigger" hidden={!outline.length} aria-label="Chapter index" aria-expanded={index} onMouseEnter={hover}  onFocus={hover} {...outlineEvents} onClick={()=>ui.index=sidebar||!index}>{outline.map((h,i)=><span key={i} data-current={i===current}/>)}</button>,
           group('notes-rail',
-            group('rail-top',toolbar),
+            group('rail-top',!choosing&&toolbar,!choosing&&autoShots,
+              !choosing&&detached&&icon('Back 10 seconds',run(()=>player.command('skip',-10)),<SkipBack/>,{disabled:!player.ready}),
+              !choosing&&detached&&icon('Forward 10 seconds',run(()=>player.command('skip',10)),<SkipForward/>,{disabled:!player.ready}),
+              ready&&study.menu),
             group('rail-bottom',
-              sidebar&&icon('Watch in new tab',navigate,<Maximize2 size={18}/>),
-              settings.visible.storage&&icon(vault?'Save to Vault':'Export Markdown',run(exportNote),vault?<FolderSync size={18}/>:<Download size={18}/>),
+              sidebar&&notesSwitch,
+              sidebar&&!external&&icon('Watch in new tab',navigate,<Maximize2 size={18}/>),
+              !choosing&&settings.visible.storage&&icon(vault?'Save to Vault':'Export Markdown',run(exportNote),vault?<FolderSync size={18}/>:<Download size={18}/>),
               !sidebar&&icon('Settings',settingsPage,<SettingsIcon size={18}/>)
             )
           ),
@@ -297,7 +370,8 @@ function Workspace({source,config}:{source:Source;config:ReturnType<typeof useWo
         )}
         <footer className="notes-status"><span role="status">{status}</span>{vault&&/permission|Vault sync pending/.test(status)&&action('Restore access',()=>show('storage'))}</footer>
       </section>
-    </section>{(sidebar||wide)&&<aside id="full-transcript" className={`right-column ${transcript?'':'closed'}`}>{right}</aside>}</main>
+    </section>{!detached&&(sidebar||wide)&&<aside id="full-transcript" className={`right-column ${transcript?'':'closed'}`}>{right}</aside>}</main>
+    {study.modal}
     {modal&&group('workspace-dialog-host',modal)}
     {conflict!==null&&group('workspace-dialog-host',
       <Dialog title="Your note changed elsewhere" onClose={()=>{}}><p className="dialog-intro">Your browser draft is safe. Choose which version to keep, or download both before deciding.</p>{group('conflict-preview',

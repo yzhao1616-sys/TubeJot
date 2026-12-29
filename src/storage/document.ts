@@ -1,5 +1,5 @@
 import type {Chapter,Video} from '../models';
-import {initialNote,parseTime,time,timestampLink,videoId,watchUrl} from '../utils';
+import {externalVideo,initialNote,parseTime,time,timestampLink,videoId,watchUrl} from '../utils';
 
 type Cue={start:number;text:string};
 const info='<!-- tubejot:video-info -->';
@@ -55,7 +55,7 @@ export function vaultMarkdown(text:string,video:Video,chapters:Chapter[],cues:Cu
   const front=header||parts(initialNote(video,[],'original')).header;
   const properties=front.slice(0,front.indexOf(info)).replace(/^description: "(?:[^"\\]|\\.)*"\n/m,'');
   const list=chapterList(body,id,chapters);
-  if(!chapters.length){
+  if(!chapters.length&&!externalVideo(id)){
     for(const [,stamp,title] of header.matchAll(/^- \[([\d:]+) (.+)\]\(https:\/\/www\.youtube\.com\/watch\?v=/gm)){
       const at=parseTime(stamp);
       if(at!==null&&!list.some(([n])=>n===at))list.push([at,title.replace(/\\([\[\]])/g,'$1')]);
@@ -64,6 +64,6 @@ export function vaultMarkdown(text:string,video:Video,chapters:Chapter[],cues:Cu
   }
   const links=list.map(([at,title])=>'- ['+time(at)+' '+title.replace(/([\[\]])/g,'\\$1')+']('+watchUrl(id,at)+')');
   const index=links.length?'## Chapters\n\n'+links.join('\n')+'\n\n':'';
-  const top=properties+info+'\n\n![]('+watchUrl(id)+')\n\n'+index+endInfo+'\n\n';
+  const top=properties+info+'\n\n'+(externalVideo(id)?'[打开原视频]':'![]')+'('+watchUrl(id)+')\n\n'+index+endInfo+'\n\n';
   return top+body+(cues.length?transcript(id,list,cues):footer);
 }

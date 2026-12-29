@@ -21,6 +21,7 @@ try{
   await page.goto(`chrome-extension://${id}/index.html`,{waitUntil:'domcontentloaded'});
   await page.evaluate(async()=>{const r=indexedDB.open('tubejot');const d=await new Promise((resolve,reject)=>{r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);});await new Promise(resolve=>{const tx=d.transaction('data','readwrite');tx.objectStore('data').put({id:'aircAruvnKk',title:'Capture verification',author:'Test fixture',description:'Synthetic test content',duration:100},'video:aircAruvnKk');tx.oncomplete=resolve;});d.close();});
   await page.goto(`chrome-extension://${id}/index.html?v=aircAruvnKk`,{waitUntil:'domcontentloaded'});
+  await page.getByRole('button',{name:'Start with timestamps',exact:true}).click();
   await page.getByRole('textbox',{name:'Note editor'}).waitFor();await page.waitForFunction(()=>document.querySelector('.cm-content')?.getAttribute('contenteditable')==='true');
   await page.frameLocator('iframe[title="YouTube video player"]').getByText('Capture test frame').waitFor();
   const rules=await worker.evaluate(()=>chrome.declarativeNetRequest.getSessionRules());assert.ok(rules.some(rule=>rule.action.requestHeaders?.some(h=>h.header==='referer'&&h.value===`https://${id}/`)));result.checks.push('YouTube identity header session rule installed and scoped to the workspace tab embed request.');

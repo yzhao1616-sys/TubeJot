@@ -109,6 +109,29 @@ function owned<T>(id:string,lease:Lease,work:(store:Awaited<ReturnType<typeof db
     return work(store);
   });
 }
+// A timestamp choice stays a live template until the first edit, so late
+// chapters can populate it. A generated first note is inserted, never upserted.
+export const choseTimestamps=(id:string)=>get<boolean>('timestamps:'+id);
+export function startNotebook(id:string,lease:Lease,markdown?:string){
+  return owned(id,lease,async store=>{
+    const tx=store.transaction(['data','notes','drafts','leases'],'readwrite');
+    const data=tx.objectStore('data');
+    const key='timestamps:'+id;
+    const prefix=id+':';
+    const [active,binding,chosen,existing,drafts]=await Promise.all([
+      tx.objectStore('leases').get(id),data.get('binding:'+id),data.get(key),
+      tx.objectStore('notes').getKey(id),
+      tx.objectStore('drafts').count(IDBKeyRange.bound(prefix,prefix+'\uffff'))
+    ]);
+    verify(active,lease);
+    if(binding?.mode==='vault'||existing!==undefined||chosen||drafts)return false;
+    if(markdown===undefined)await data.add(true,key);
+    else await tx.objectStore('notes').add(record(markdown),id);
+    await tx.done;
+    announce(id);
+    return true;
+  });
+}
 async function commit(id:string,note:NoteRecord){
   await (await db()).put('notes',note,id);
   announce(id);

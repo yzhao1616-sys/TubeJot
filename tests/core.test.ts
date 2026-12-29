@@ -125,3 +125,125 @@ describe('attachment migration and write ownership',()=>{
     expect(await (await store.get('assets','switch:frame.png')).blob.text()).toBe('data');
   });
 });
+
+import {generateStudyNotes,originals,type Original} from '../src/services/studyNotes';
+import {startNotebook} from '../src/storage/notes';
+import {defaultSettings} from '../src/models';
+
+describe('AI originals are separate from editable notes',()=>{
+  const id=demoVideo.id;
+  const segments=[{id:'1',text:'Course',start:12}];
+  const request=(replace?:Original)=>generateStudyNotes(id,demoVideo,segments,false,replace);
+  const reply=(content:string,finish_reason='stop')=>Response.json({choices:[{message:{content},finish_reason}]});
+  it('deduplicates simultaneous requests and overwrites only the confirmed original',async()=>{
+    const mock=vi.spyOn(globalThis,'fetch').mockImplementation(async()=>reply('Notes '+mock.mock.calls.length));
+    try{
+      await put('settings',{...defaultSettings,aiApiKey:'secret-test-key'});
+      const [a,b]=await Promise.all([request(),request()]);
+      expect(a).toEqual(b);
+      expect(mock).toHaveBeenCalledTimes(1);
+      await Promise.all([request(a),request(a)]);
+      expect(mock).toHaveBeenCalledTimes(2);
+      await put('settings',defaultSettings);
+      expect((await request()).markdown).toBe('Notes 2');
+      expect(JSON.stringify(await originals(id))).not.toContain('secret-test-key');
+      expect((await originals(id)).length).toBe(1);
+      expect(await readNote(id)).toBeUndefined();
+    }finally{mock.mockRestore();}
+  });
+  it('separates model, language, transcript and video and never caches truncated output',async()=>{
+    const mock=vi.spyOn(globalThis,'fetch').mockImplementation(async()=>reply('Full'));
+    try{
+      const settings={...defaultSettings,aiApiKey:'mock'};
+      await put('settings',settings);
+      const first=await request();
+      await expect(generateStudyNotes(id,demoVideo,segments,true)).rejects.toThrow('原稿已变更');
+      const second=await generateStudyNotes(id,demoVideo,segments,true,first);
+      await expect(request(first)).rejects.toThrow('原稿已变更');
+      const third=await generateStudyNotes(id,demoVideo,[{...segments[0],text:'Updated'}],false,second);
+      await generateStudyNotes('demo:'+id,demoVideo,segments,false);
+      await put('settings',{...settings,aiModel:'another'});
+      const latest=await request(third);
+      expect(mock).toHaveBeenCalledTimes(5);
+      mock.mockResolvedValueOnce(reply('Incomplete','length'));
+      await expect(request(latest)).rejects.toThrow('incomplete');
+      expect((await request()).markdown).toBe('Full');
+      expect(await originals(id)).toEqual([latest]);
+      expect(await originals('demo:'+id)).toHaveLength(1);
+    }finally{mock.mockRestore();}
+  });
+  it('migrates the latest legacy original only after success, leaving older records untouched',async()=>{
+    await put('settings',{...defaultSettings,aiApiKey:'mock'});
+    const old={markdown:'Legacy',created:100,original:true,model:'prev',fingerprint:'old'};
+    await put('study:v1:'+id+':old:100',old);
+    await put('study:v1:'+id+':old',{...old,created:200,markdown:'Last'});
+    const [last,archive]=await originals(id);
+    const mock=vi.spyOn(globalThis,'fetch').mockResolvedValueOnce(reply('partial','length')).mockResolvedValueOnce(reply('New'));
+    try{
+      await expect(request(last)).rejects.toThrow('incomplete');
+      expect(await originals(id)).toEqual([last,archive]);
+      const latest=await request(last);
+      expect(await originals(id)).toEqual([latest,archive]);
+      expect(latest.markdown).toBe('New');
+    }finally{mock.mockRestore();}
+  });
+  it('links chapter and subtopic starts, rejecting invented times and preserving code and quotes',async()=>{
+    await put('settings',{...defaultSettings,aiApiKey:'mock'});
+    const video={...demoVideo,duration:8000,nativeChapters:[{title:'Neural network I/O',timestamp:'1:01:02',timestampSeconds:3662,summary:''}]};
+    const cues=[{start:3660.5,text:'Training'},{start:3663.7,text:'Inputs'},{start:3668,text:'Outputs'}];
+    const code='~~~python\n- literal [01:01:03]\n~~~\n> AI 补充 [01:01:08]';
+    const mock=vi.spyOn(globalThis,'fetch').mockResolvedValue(reply(
+      '### 神经网络 I/O [01:01:02]\n- 输入 [01:01:03]\n  - **输出** [01:01:08]\n- 无依据 [01:01:06]\n'+code));
+    try{
+      const {markdown}=await generateStudyNotes(id,video,cues,false);
+      const input=JSON.parse(String(mock.mock.calls[0][1]?.body)).messages[1].content;
+      expect(input).toContain('[01:01:02] Neural network I/O');
+      expect(input).toContain('[01:01:03] Inputs\n[01:01:08] Outputs');
+      expect(markdown).toContain('### 神经网络 I/O [01:01:02](https://www.youtube.com/watch?v='+id+'&t=3662s)');
+      expect(markdown).toContain('- 输入 [01:01:03](https://www.youtube.com/watch?v='+id+'&t=3663s)');
+      expect(markdown).toContain('  - **输出** [01:01:08](https://www.youtube.com/watch?v='+id+'&t=3668s)');
+      expect(markdown).not.toContain('01:01:06');
+      expect(markdown).toContain(code);
+    }finally{mock.mockRestore();}
+  });
+  it('keeps dense lecture text and native chapter boundaries when limiting prompt timestamps',async()=>{
+    await put('settings',{...defaultSettings,aiApiKey:'mock'});
+    const video={...demoVideo,duration:10800,nativeChapters:nativeChapters('1:00:03 Neural network I/O')};
+    const cues=Array.from({length:2401},(_,i)=>({start:3600+i,text:'cue'+i}));
+    const mock=vi.spyOn(globalThis,'fetch').mockResolvedValue(reply(
+      '### I/O [01:00:03]\n- Input [01:00:04]\n- Output [01:00:06]\n- End [01:40:00]'));
+    try{
+      const {markdown}=await generateStudyNotes(id,video,cues,false);
+      const input=JSON.parse(String(mock.mock.calls[0][1]?.body)).messages[1].content;
+      expect(input).toContain('[01:00:00] cue0 cue1 cue2 cue3\n[01:00:04] cue4');
+      expect(input).toContain('[01:40:00] cue2400');
+      expect(markdown).toContain('&t=3603s)');
+      expect(markdown).toContain('&t=3604s)');
+      expect(markdown).not.toContain('01:00:06');
+      expect(markdown).toContain('&t=6000s)');
+    }finally{mock.mockRestore();}
+  });
+  it('never starts over an empty saved note, a pending draft, timestamp choice or Vault binding',async()=>{
+    const lease=(await claim(id,'writer'))!;
+    const store=await db();
+    await store.put('notes',{markdown:'',revision:1,updatedAt:1},id);
+    expect(await startNotebook(id,lease,'generated')).toBe(false);
+    await store.delete('notes',id);
+    await preserve(id,id+':pending','unfinished','draft');
+    expect(await startNotebook(id,lease,'generated')).toBe(false);
+    await clearDraft(id,id+':pending','unfinished');
+    await put('binding:'+id,{mode:'vault'});
+    expect(await startNotebook(id,lease,'generated')).toBe(false);
+    await put('binding:'+id,{mode:'local'});
+    expect(await startNotebook(id,lease)).toBe(true);
+    expect(await startNotebook(id,lease,'generated')).toBe(false);
+    expect(await readNote(id)).toBeUndefined();
+  });
+  it('refuses stale leases and competing initializations',async()=>{
+    const first=(await claim(id,'writer'))!;
+    const second=(await claim(id,'other',true))!;
+    await expect(startNotebook(id,first,'outdated')).rejects.toBeInstanceOf(LostLease);
+    expect(await Promise.all([startNotebook(id,second,'initial'),startNotebook(id,second,'replacement')])).toEqual([true,false]);
+    expect((await readNote(id))?.markdown).toBe('initial');
+  });
+});

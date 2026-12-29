@@ -63,6 +63,7 @@ try{
   </script>`}));
   await page.goto(`chrome-extension://${id}/index.html?v=aircAruvnKk`);
   await expect(page.locator('.watch-meta time')).toHaveText('0:52');
+  await page.getByRole('button',{name:'Start with timestamps',exact:true}).click();
   await page.getByRole('button',{name:'Play',exact:true}).click();
   await page.getByRole('button',{name:'Pause',exact:true}).click();
   await expect(page.getByRole('button',{name:'Play',exact:true})).toBeVisible();
