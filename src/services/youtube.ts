@@ -1,5 +1,5 @@
 // Player metadata adapter based on YouTube Digest getPlayerVideoDetails (MIT).
-// The pinned implementation lives in ./digest; its MIT license is retained in vendor/youtube-digest.
+// See ./digest for the pinned implementation and public/youtube-digest-LICENSE.txt for the license.
 import type {Video} from '../models';
 import {ensure,externalVideo,videoId,seconds} from '../utils';
 export function nativeChapters(description:string){

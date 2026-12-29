@@ -1,4 +1,4 @@
-// Adapted from YouTube Digest (bb2f7b1aedb6b50c261c0cf35b0acc7ed631d833), MIT. See vendor/youtube-digest/LICENSE.
+// Adapted from YouTube Digest (bb2f7b1aedb6b50c261c0cf35b0acc7ed631d833), MIT. See public/youtube-digest-LICENSE.txt.
 // The functions below are verbatim upstream. Only the host adapters are supplied by TubeJot.
 import { getSettings, loadPromptSection, requestAiCompletion } from '../providers';
 const YTD_SETTINGS = { canonicalYouTubeUrl: id => 'https://www.youtube.com/watch?v=' + id };

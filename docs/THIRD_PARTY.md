@@ -5,7 +5,7 @@
 - Repository: <https://github.com/zarazhangrui/youtube-digest>
 - 固定提交：`bb2f7b1aedb6b50c261c0cf35b0acc7ed631d833`
 - 上游 Manifest version：`1.2.0`
-- License：MIT，完整许可证位于 `vendor/youtube-digest/LICENSE`，同时复制到构建产物 `dist/YOUTUBE-DIGEST-LICENSE.txt`。
+- 完整的 [MIT 许可证](../public/youtube-digest-LICENSE.txt) 随扩展打包至 `dist/youtube-digest-LICENSE.txt`。
 - `scripts/vendor-digest.mjs` 从上述固定提交下载并提取所需函数，`src/services/digest/upstream.js` 与 `grouping.js` 的业务函数保留上游原文；配置读取、网络服务和 Prompt 文件加载由 TubeJot 宿主适配。
 - 0.2.21 移除不参与构建或运行的完整参考扩展副本，保留许可证、实际使用的函数和 Prompt。普通构建直接使用已保存的代码；只有显式运行 `node scripts/vendor-digest.mjs` 重新生成时才下载固定版本的四个上游文件。
 
@@ -18,6 +18,10 @@
 **锁定版本与旧设计措辞的差异：** 该提交在字幕请求中明确使用 `mode=native`，并注明不自动回退到付费 AI 转录。TubeJot 原样沿用这个实际策略；没有自行开启额外付费转录。字幕 206/404 时明确显示无原生字幕，笔记仍可使用。
 
 宿主适配包括 React 呈现、双播放器接口、OpenAI-compatible 服务配置、缓存、中文翻译缓存、原生章节优先、Markdown 笔记、编辑权、Vault 与截图。未复制上游 DOM 操作、笔记产品模型或完整扩展入口。
+
+## Bilibili Digest
+
+B 站字幕读取复用了 [Bilibili Digest](https://github.com/biuworks/bilibili-digest) 的 [API 与 WBI 模块](../src/services/biliDigest/)。完整的 [MIT 许可证](../public/bilibili-digest-LICENSE.txt) 随扩展打包至 `dist/bilibili-digest-LICENSE.txt`。
 
 ## 平台实现参考
 

@@ -1,6 +1,6 @@
 # TubeJot 产品介绍
 
-[项目首页](../README.md) · [安装说明](../README.md#构建与安装)
+[项目首页](../README.md) · [安装说明](../README.md#install)
 
 TubeJot 是一款 Chrome 视频学习笔记扩展。它把视频、字幕、章节和笔记放在同一个学习流程中。复习时，点击笔记里的时间戳就能回到讲解现场。想在 Obsidian 里继续整理，也可以把 Markdown 和截图保存到自己的文件夹。
 
@@ -47,7 +47,7 @@ B 站和小红书以原网页播放器为主。能识别视频、控制播放和
 
 ## 首次配置与数据边界
 
-1. 按[安装说明](../README.md#构建与安装)加载扩展。在支持的视频页点击 TubeJot。
+1. 按[安装说明](../README.md#install)加载扩展。在支持的视频页点击 TubeJot。
 2. 需要 YouTube 字幕或 AI 功能时，在 Settings → API services 配置对应服务。翻译可单独配置。调用可能产生服务商费用。
 3. 如需保存到 Obsidian，在 Note storage 选择自己的 Vault 文件夹并授权。显示同步待处理时，先恢复文件夹权限，再核对磁盘文件。
 

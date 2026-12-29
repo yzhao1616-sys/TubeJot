@@ -1,7 +1,10 @@
 import { build } from 'esbuild';
 import fs from 'node:fs';
 await build({entryPoints:['src/extension/background.ts'],outdir:'dist',bundle:true,format:'esm',target:'chrome141',minify:true});
-fs.copyFileSync('vendor/youtube-digest/LICENSE','dist/YOUTUBE-DIGEST-LICENSE.txt');
+// Vite copies public/ into dist/. Keep both upstream notices in the package.
+for (const name of ['youtube-digest', 'bilibili-digest']) {
+  fs.accessSync(`dist/${name}-LICENSE.txt`);
+}
 for (const file of ['beautiful-mermaid/LICENSE','entities/LICENSE','elkjs/LICENSE.md']) {
   fs.copyFileSync('node_modules/'+file,'dist/'+file.replace('/','-')+'.txt');
 }
