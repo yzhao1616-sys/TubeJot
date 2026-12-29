@@ -5,19 +5,21 @@ playwright-report/
 *.tsbuildinfo
 *.log
 .env*
+*.key
+*.pem
+*.p12
+*.pfx
+.npmrc
 recovery/
 
 # Local builds, personal diagnostics and validation records
 TubeJot-extension.zip
 diagnostics/
-docs/*
-!docs/THIRD_PARTY.md
-!docs/REFACTOR-0.2.21.md
 scripts/compare-watch.mjs
 scripts/inspect-design.mjs
+assets/readme/*.png
 
-!docs/REFACTOR-0.2.22.md
-!docs/REFACTOR-LOGIC.md
+# Only user-facing documentation and third-party notices are published.
+docs/*
 !docs/PRODUCT.md
-!docs/STATUS.md
-!docs/ARCHITECTURE.md
+!docs/THIRD_PARTY.md

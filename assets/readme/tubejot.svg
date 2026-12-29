@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="268" viewBox="0 0 1080 268" role="img" aria-labelledby="title">
+  <title id="title">TubeJot</title>
+  <defs>
+    <pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="10" cy="10" r="1.15" fill="#c4b9a6" opacity=".45"/>
+    </pattern>
+    <pattern id="ruler" width="60" height="22" patternUnits="userSpaceOnUse" y="213">
+      <path d="M0 0v18 M12 0v8 M24 0v8 M36 0v8 M48 0v8" stroke="#ada695" stroke-width="2"/>
+    </pattern>
+    <linearGradient id="paper" x2="1" y2=".25">
+      <stop stop-color="#f9e4cc"/><stop offset=".48" stop-color="#faf6ec"/><stop offset="1" stop-color="#e1ebe7"/>
+    </linearGradient>
+    <clipPath id="frame"><rect width="1080" height="268" rx="22"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1080" height="268" fill="url(#paper)"/>
+    <rect width="1080" height="268" fill="url(#dots)"/>
+    <g transform="translate(321 46) scale(.89)">
+      <rect x="8" y="8" width="112" height="112" rx="28" fill="#232528"/>
+      <path d="M40 39.5 77 62.2Q80 64 77 65.8L40 88.5Q36 91 36 86V42Q36 37 40 39.5Z" fill="#f6f4f0" stroke="#f6f4f0" stroke-width="5" stroke-linejoin="round"/>
+      <path d="M77 43h21M77 85h21" stroke="#f6f4f0" stroke-width="6" stroke-linecap="round"/>
+      <path d="M77 64h10" stroke="#e36e4c" stroke-width="6" stroke-linecap="round"/>
+    </g>
+    <text x="451" y="137" font-family="Arial,Helvetica,sans-serif" font-size="96" letter-spacing="-5" font-weight="700" fill="#232528">TubeJot</text>
+    <rect y="213" width="1080" height="22" fill="url(#ruler)"/>
+    <path d="M0 203H1080" stroke="#c8c5bc" stroke-width="5"/>
+    <path d="M0 203H240" stroke="#c4563b" stroke-width="5"/>
+    <g transform="translate(240 203)">
+      <rect x="-50" y="-74" width="100" height="41" rx="13" fill="#bd482d"/>
+      <path d="M-10 -35 0 -24 10 -35" fill="#bd482d"/>
+      <text y="-46" text-anchor="middle" font-family="monospace" font-size="23" font-weight="bold" fill="white">02:42</text>
+      <circle r="12" fill="#c4563b" stroke="#fffaf1" stroke-width="4"/>
+    </g>
+    <g stroke="#526963" stroke-width="3" fill="#faf9f4" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="840" cy="203" r="7"/><circle cx="972" cy="203" r="7"/>
+      <path d="M840 194v-16M972 194v-16" stroke-width="2"/>
+      <path d="M823 144h9l4-6h10l4 6h7a4 4 0 0 1 4 4v18a4 4 0 0 1-4 4h-34a4 4 0 0 1-4-4v-18a4 4 0 0 1 4-4Z"/>
+      <circle cx="840" cy="156" r="7"/>
+      <rect x="951" y="139" width="42" height="31" rx="6"/>
+      <path d="M959 151h5m6 0h15m-26 8h15m6 0h5"/>
+    </g>
+  </g>
+</svg>
