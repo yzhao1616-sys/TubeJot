@@ -47,13 +47,22 @@ Pull the latest changes, run `npm ci` and `npm run build`, then click **Reload**
 
 ## Captions
 
-Some subtitles are part of the picture. Others come with a text track you can search and quote.
+### YouTube
 
-| Site | Where the captions come from |
-| --- | --- |
-| YouTube | Add a Supadata key in **Settings → API services**. TubeJot requests existing captions and won't switch to paid transcription if they're missing. |
-| Bilibili | TubeJot checks the current part of the video. Some tracks require you to sign in. If English subtitles are baked into the top of the picture, you can scan them locally from **Transcript**. |
-| Xiaohongshu | TubeJot reads caption tracks exposed by the web player. It can't extract text from the picture. |
+[Get a Supadata API key](https://dash.supadata.ai/), paste it under **Settings → API services → Transcript · Supadata**, and click **Save settings**.
+
+[Supadata's free plan](https://supadata.ai/pricing) gives you **100 credits a month**. At one credit per existing transcript, that's enough to fetch captions for **100 YouTube videos**. TubeJot [only requests existing captions](https://docs.supadata.ai/get-transcript). If a video has none, it won't start a paid transcription.
+
+**Watching the same lecture over three evenings?** One credit covers all three. TubeJot caches the transcript by YouTube video ID in your Chrome profile. While it's cached, reopening the video, switching views, and changing the display language won't use any more Supadata credits.
+
+Clicking **Refresh transcript** asks Supadata for a fresh copy and can cost another credit. The same goes if you clear the extension's data or open the video in a profile that doesn't have a copy yet.
+
+### Bilibili and Xiaohongshu
+
+Neither site needs a Supadata key.
+
+- On **Bilibili**, TubeJot checks the current part of the video for captions. Some tracks require you to sign in. If English subtitles are baked into the top of the picture, you can scan them locally from **Transcript**.
+- On **Xiaohongshu**, TubeJot reads caption tracks available in the web player. It can't extract text from the picture here.
 
 ## AI notes
 

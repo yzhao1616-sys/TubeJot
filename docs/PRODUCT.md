@@ -34,6 +34,14 @@ Watch View 由用户主动打开，不会接管 Chrome 默认新标签页。独�
 
 B 站和小红书以原网页播放器为主。能识别视频、控制播放和写笔记，并不意味着一定能获取逐字稿。缺少字幕时仍可手写笔记。
 
+### YouTube 字幕会用掉多少免费额度？
+
+[申请 Supadata API Key](https://dash.supadata.ai/) 后，粘贴到 **Settings → API services → Transcript · Supadata**，点击 **Save settings**。
+
+[Supadata 免费套餐](https://supadata.ai/pricing)每月有 **100 个积分**，获取一份已有字幕用 1 个积分，够给 **100 个 YouTube 视频**各取一次字幕。TubeJot [只请求已有字幕](https://docs.supadata.ai/get-transcript)，视频没有字幕时不会自动启动付费转写。
+
+TubeJot 按视频 ID 把字幕缓存在当前 Chrome 个人资料里。只要缓存还在，重看同一个视频、切换视图或切换显示语言都不会再消耗 Supadata 积分。手动点击 **Refresh transcript** 会重新请求字幕，可能再用 1 个积分。清除扩展数据或换到没有缓存的 Chrome 个人资料后，也需要重新获取字幕。
+
 ## AI 笔记如何与个人笔记共存
 
 **首次起笔**可选择 Generate AI Notes 或 Start with timestamps。已有正文时，点击 Notes 标题栏的 **AI Notes**。生成进度和计时显示在正文上方，可继续阅读和编辑。
