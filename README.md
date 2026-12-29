@@ -34,7 +34,7 @@ npm run build
 
 1. Open `chrome://extensions` and turn on **Developer mode**.
 2. Click **Load unpacked** and select the `dist` folder you just built.
-3. Open a video, click TubeJot in the Chrome toolbar, and choose **Notes → Start with timestamps**.
+3. Open a video, click TubeJot in the Chrome toolbar, and open **Notes**. Choose [**Generate AI Notes**](#ai-notes) for a first draft or **Start with timestamps** to write from scratch.
 
 On YouTube, **Watch in new tab** puts the player, chapters, notes, and transcript on one page. If the video doesn't allow embedding, stick with the sidebar.
 
@@ -66,11 +66,22 @@ Neither site needs a Supadata key.
 
 ## AI notes
 
-If you'd like a first draft, choose **Generate AI Notes**. Already started writing? Click **AI Notes** above the editor. You can keep typing while it works.
+Let TubeJot write the first draft. As you watch, add your own thoughts right where they belong.
 
-**Regenerating won't overwrite your edits.** TubeJot keeps the AI draft separate from your notes. It asks before replacing the old draft, so you can download a copy first from **… → View AI original → Download**.
+1. Once the transcript loads, choose **Notes → Generate AI Notes** and pick a language. The finished draft opens in the editor.
+2. Click a timestamp in the draft to replay the explanation.
+3. Write your own example or question under the point it relates to. If the speaker draws a diagram, drop a screenshot right there too.
 
-The new draft won't include your own comments. If you decide to use it, choose **Replace notes → Replace** in the preview. Changed your mind? **… → Restore previous notes** brings back the text you had before the last replacement.
+You can edit every line. To compare your notes with the latest AI draft, open **… → View AI original**.
+
+<details>
+<summary>What if I've already written notes?</summary>
+
+Click **AI Notes** above the editor to generate a separate draft. It uses the video transcript and leaves out your comments. Close the preview to keep your notes, or choose **Replace notes → Replace** to use the draft instead. You can undo the last replacement with **… → Restore previous notes**.
+
+If you already have an AI draft, TubeJot asks before replacing it. To keep a copy, choose **… → View AI original → Download** before regenerating.
+
+</details>
 
 <details>
 <summary>Which service gets my data?</summary>
