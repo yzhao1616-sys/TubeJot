@@ -61,6 +61,7 @@ try{
   assert.equal(await notes.locator('iframe,#full-transcript').count(),0);
   for(const width of [1707,2560,1000]){
     await notes.setViewportSize({width,height:820});
+    assert.ok(await button(notes,'AI Notes').isVisible(),`Missing AI Notes at width ${width}`);
     const nav=await notes.locator('.left-column').boundingBox();
     const body=await notes.locator('.center-column').boundingBox();
     assert.ok(nav.x>=16&&nav.x<=34&&nav.x+nav.width<body.x);
@@ -114,6 +115,7 @@ try{
   await button(notes,'Overview').click();
   await notes.locator('.chapter-item').first().waitFor();
   await button(notes,'Notes').click();
+  assert.ok(await button(notes,'AI Notes').isVisible(),'Missing AI Notes in compact layout');
   console.log('PASS wrong video blocked, original reconnected, compact layout');
   await button(notes,'Return to Watch View').click();
   await page.waitForURL(home+'?v=**');
@@ -136,6 +138,8 @@ try{
   await notes.waitForURL('**/index.html?view=notes**');
   await notes.locator(editor).waitFor();
   assert.match(await notes.locator(editor).innerText(),/sidebar edit/);
+  await button(notes,'AI Notes').click();
+  await notes.getByRole('dialog',{name:'API services'}).waitFor();
   assert.match(page.url(),/youtube.com\/watch/);
   console.log('PASS sidebar entry, latest draft preserved, YouTube source retained');
 }catch(error){

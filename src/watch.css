@@ -310,7 +310,7 @@
   & .center-column { grid-area:1 / -2; width:100%; max-width:1040px; justify-self:center; border:0; background:transparent; }
   & .video-heading-row { padding:0 0 14px; }
   & .video-heading-row h1 { overflow-wrap:anywhere; }
-  & .notes-heading { display:none; }
+  & .notes-heading:not(:has(.study-shortcut)) { display:none; }
   & .notes-workspace { flex:1; min-height:0; }
   & .left-column { grid-area:1 / 1; display:flex; width:100%; margin:0; padding:0 0 14px; }
   & .reading-title { min-height:40px; }
