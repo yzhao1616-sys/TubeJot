@@ -1,5 +1,4 @@
-import {ensure,videoId} from '../utils';
-import {sourceCommand} from './youtube';
+import {ensure,externalVideo,videoId} from '../utils';
 import API from './biliDigest/bili-api.js';
 
 type Track={url:string;lang:string};
@@ -62,15 +61,10 @@ async function biliCaptions(part:Part){
   throw failure??new Error('当前分 P 字幕内容为空或时间轴不匹配。');
 }
 export async function platformCaptions(id:string,tabId?:number,part?:Part){
-  if(id.startsWith('bili-')){
-    const result=await biliCaptions(part??await biliPart(id));
-    await checkSource(id,tabId);
-    return result;
-  }
-  ensure(tabId,'请在视频播放页打开 TubeJot。');
-  const result=await sourceCommand(tabId,'captions',id);
-  if('cues' in result&&result.cues?.length)return {raw:result.cues,language:result.language};
-  throw new Error('当前视频没有可读取的字幕。');
+  ensure(externalVideo(id),'请打开有效的 B 站视频。');
+  const result=await biliCaptions(part??await biliPart(id));
+  await checkSource(id,tabId);
+  return result;
 }
 
 

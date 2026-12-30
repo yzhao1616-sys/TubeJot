@@ -2,7 +2,11 @@ import { test, expect } from '@playwright/test';
 
 test('welcome validates input and offers an explicit sample workspace',async({page})=>{
   await page.goto('/');await expect(page.getByRole('heading',{name:/Watch with intention/})).toBeVisible();
-  await page.getByRole('textbox',{name:'YouTube video URL'}).fill('invalid');await page.getByRole('button',{name:'Open video',exact:true}).click();await expect(page.getByRole('alert')).toContainText('valid YouTube');
+  const input=page.getByRole('textbox',{name:'YouTube or Bilibili video URL'});
+  await expect(input).toHaveAttribute('placeholder','YouTube · Bilibili');
+  await input.fill('https://www.xiaohongshu.com/explore/123456789012345678abcdef');
+  await page.getByRole('button',{name:'Open video',exact:true}).click();
+  await expect(page.getByRole('alert')).toContainText('YouTube or Bilibili');
   await page.getByRole('button',{name:/Take a look around/}).click();await expect(page.getByRole('textbox',{name:'Note editor'})).toHaveAttribute('contenteditable','true');
 });
 

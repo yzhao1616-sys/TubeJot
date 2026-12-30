@@ -64,7 +64,7 @@ export function App(){
     const value=initial?params.get('v'):input;
     if(!value)return;
     const id=videoId(value);
-    ensure(id,'Paste a valid YouTube video link or an 11-character video ID.');
+    ensure(id,'Paste a YouTube or Bilibili video link, or an 11-character YouTube ID.');
     if(externalVideo(id)&&!detached){
       ensure(extension,'请在视频播放页打开 TubeJot。');
       const url=value.startsWith('https://')?value:watchUrl(id);
@@ -81,7 +81,7 @@ export function App(){
   const services=config.dialog(),setup=()=>config.show('services');
   if(panel||loading)return group('sidebar-connection',
     panel&&<header><Brand/>{icon('API services',setup,<SettingsIcon size={18}/>)}</header>,
-    <main>{loading?<><LoaderCircle className="spinning" size={22}/><h1>{panel?'Connecting to video…':'Opening your notebook…'}</h1>{panel&&<p>Detecting the video in your current tab.</p>}</>:<><Youtube size={28}/><h1>Open a video</h1><p>{error?.message||'YouTube · Bilibili · 小红书'}</p>{action('Retry connection',()=>run(false),'secondary')}</>}</main>,
+    <main>{loading?<><LoaderCircle className="spinning" size={22}/><h1>{panel?'Connecting to video…':'Opening your notebook…'}</h1>{panel&&<p>Detecting the video in your current tab.</p>}</>:<><Youtube size={28}/><h1>Open a video</h1><p>{error?.message||'YouTube · Bilibili'}</p>{action('Retry connection',()=>run(false),'secondary')}</>}</main>,
     services
   );
   return <div className={`welcome ${sidebar?'sidebar-welcome':''}`}><header className="app-header"><Brand/><span className="header-tagline">A little space for big ideas.</span></header>
@@ -90,7 +90,7 @@ export function App(){
       <p className="welcome-description">A quiet space for your notes, the words worth saving,<br className="desktop-only"/> and the moments you want to come back to.</p>
       <form className="video-form" onSubmit={e=>{e.preventDefault();run(false);}}>
         <Youtube size={22}/>
-        <input aria-label="YouTube video URL" placeholder="YouTube · Bilibili · 小红书" value={input} onChange={e=>setInput(e.target.value)}/>
+        <input aria-label="YouTube or Bilibili video URL" placeholder="YouTube · Bilibili" value={input} onChange={e=>setInput(e.target.value)}/>
         <button className="primary" disabled={!input.trim()}><ArrowUpRight size={19}/><span>Open video</span></button></form>
     {error&&<p className="form-error" role="alert">{error.message}</p>}{action(<>Take a look around with a sample video <ArrowUpRight size={14}/></>,()=>open(),'demo-link')}{group('welcome-features',
     <span><FileText size={16}/>Your notes, in Markdown</span>,

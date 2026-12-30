@@ -11,8 +11,7 @@ export function time(seconds:number,totalMinutes=false) {
 export const seconds=(stamp:string)=>stamp.split(':').reduce((a,n)=>a*60+Number(n),0);
 export const parseTime=(value:string)=>/^\d+(?::[0-5]\d){1,2}$/.test(value.trim())?seconds(value):null;
 const bili=/^bili-(BV[a-zA-Z0-9]{10}|av\d+)-p([1-9]\d*)$/;
-const red=/^xhs-([a-f0-9]{24})$/;
-export const externalVideo=(id:string)=>bili.test(id)||red.test(id);
+export const externalVideo=(id:string)=>bili.test(id);
 export function videoId(input:string){
   const url=URL.parse(input);
   let id=input.trim();
@@ -23,10 +22,6 @@ export function videoId(input:string){
       const part=url.searchParams.get('p')||'1';
       return code&&/^[1-9]\d*$/.test(part)?'bili-'+code+'-p'+part:null;
     }
-    if(url.protocol==='https:'&&url.hostname==='www.xiaohongshu.com'){
-      const code=url.pathname.match(/^\/(?:explore|discovery\/item|search_result|user\/profile\/[^/]+)\/([a-f0-9]{24})\/?$/i)?.[1];
-      return code?'xhs-'+code.toLowerCase():null;
-    }
     if(url.hostname==='youtu.be')id=url.pathname.split('/')[1];
     else if(/^(?:www\.|m\.)?youtube\.com$/.test(url.hostname))
       id=url.searchParams.get('v')||url.pathname.match(/^\/(?:shorts|embed|live)\/([\w-]+)/)?.[1]||'';
@@ -35,9 +30,8 @@ export function videoId(input:string){
   return /^[\w-]{11}$/.test(id)?id:null;
 }
 export function watchUrl(id:string,seconds=0){
-  const b=bili.exec(id),x=red.exec(id),t=Math.floor(seconds);
+  const b=bili.exec(id),t=Math.floor(seconds);
   if(b)return 'https://www.bilibili.com/video/'+b[1]+'/?p='+b[2]+(t?'&t='+t:'');
-  if(x)return 'https://www.xiaohongshu.com/explore/'+x[1]+(t?'?t='+t:'');
   return 'https://www.youtube.com/watch?v='+id+(t?'&t='+t+'s':'');
 }
 export const timestampLink = (id: string, seconds: number) => `[${time(seconds)}](${watchUrl(id, seconds)})`;

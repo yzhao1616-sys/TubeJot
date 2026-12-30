@@ -11,21 +11,13 @@ export const SOURCE_LOADING='The source video is loading.';
 // Serialized by Chrome. Never keep listeners or references to the extension in a watch document.
 export function pageCommand(url:string,id:string,action:string,time:number|null){
   if(location.href!==url)return null;
-  const bili=id.startsWith('bili-'),red=id.startsWith('xhs-');
-  const scope=red?document.querySelector('#noteContainer,.note-detail-mask,.note-container'):
-    bili?document.querySelector('#bilibili-player,.bpx-player-container,#bilibiliPlayer'):null;
-  const video=bili||red?[...(scope||document).querySelectorAll('video')]
-    .filter(v=>v.clientWidth&&v.clientHeight&&(!red||scope||v.closest('.xgplayer')))
+  const bili=id.startsWith('bili-');
+  const scope=bili?document.querySelector('#bilibili-player,.bpx-player-container,#bilibiliPlayer'):null;
+  const video=bili?[...(scope||document).querySelectorAll('video')]
+    .filter(v=>v.clientWidth&&v.clientHeight)
     .sort((a,b)=>Number(a.paused)-Number(b.paused)||b.clientWidth*b.clientHeight-a.clientWidth*a.clientHeight)[0]:
     document.querySelector<HTMLVideoElement>('video.html5-main-video')||document.querySelector('video');
-  if((bili||red)&&!video)return null;
-  if(action==='captions'&&video){
-    const track=Array.from(video.textTracks).find(t=>['captions','subtitles'].includes(t.kind)&&t.cues?.length);
-    const cues=Array.from(track?.cues||[]).map(c=>({
-      text:(c as VTTCue).text,start:c.startTime,duration:c.endTime-c.startTime
-    }));
-    return {cues,language:track?.language||'zh'};
-  }
+  if(bili&&!video)return null;
   if(action==='sample'){
     if(!video?.videoWidth||video.paused||video.seeking||video.readyState<2)return {pixels:[]};
     const canvas=document.createElement('canvas');
@@ -59,12 +51,12 @@ export function pageCommand(url:string,id:string,action:string,time:number|null)
   const state={time:video?.currentTime||0,playing:!!video&&!video.paused,duration,
     rect:video?.getBoundingClientRect().toJSON()??null,viewport:{width:innerWidth,height:innerHeight}};
   if(action!=='identify')return {...state,video:{id,duration}};
-  if(bili||red){
-    const read=(selector:string)=>(red?scope||document:document).querySelector(selector)?.textContent?.trim()||'';
-    const title=read(bili?'h1.video-title,h1':'#detail-title,.note-content .title')||document.title.split(/ - 小红书|_哔哩哔哩/)[0];
-    const author=read(bili?'.up-name,.up-detail-top .username':'.author .name,.user .username,.author-wrapper .username');
-    const description=read(bili?'#v_desc .basic-desc-info,.desc-info-text':'#detail-desc,.note-content .desc');
-    const part=bili?read('.video-pod__item.active .title,.list-box li.on .part'):'';
+  if(bili){
+    const read=(selector:string)=>document.querySelector(selector)?.textContent?.trim()||'';
+    const title=read('h1.video-title,h1')||document.title.split('_哔哩哔哩')[0];
+    const author=read('.up-name,.up-detail-top .username');
+    const description=read('#v_desc .basic-desc-info,.desc-info-text');
+    const part=read('.video-pod__item.active .title,.list-box li.on .part');
     return {...state,video:{id,title:part&&title!==part?title+' · '+part:title,author,description,duration}};
   }
   const player=document.getElementById('movie_player') as HTMLElement&{getPlayerResponse?():{videoDetails?:Record<string,string>}};

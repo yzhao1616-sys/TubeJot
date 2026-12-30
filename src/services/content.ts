@@ -31,11 +31,11 @@ export function metadata(id:string) {
   });
 }
 export async function transcript(id:string,refresh=false,sourceTab?:number,ocr?:{signal:AbortSignal;progress:(n:number)=>void}){
-  const part=id.startsWith("bili-")?await biliPart(id):undefined;
+  const part=externalVideo(id)?await biliPart(id):undefined;
   const scope=part?`${id}:${part.bvid}:digest4:cid:${part.cid}`:id;
   if(part)await checkSource(id,sourceTab);
   const value=await cached(`transcript:${scope}:en:native:${DIGEST_VERSION}`,refresh,async()=>{
-    const native=ocr&&part&&sourceTab?await (await import("./biliOcr")).scan(id,sourceTab,part.duration,ocr.signal,ocr.progress):externalVideo(id)?await platformCaptions(id,sourceTab,part):null;
+    const native=ocr&&part&&sourceTab?await (await import("./biliOcr")).scan(id,sourceTab,part.duration,ocr.signal,ocr.progress):part?await platformCaptions(id,sourceTab,part):null;
     const result=native?{success:true,transcript:native.raw,language:native.language}:await handleFetchTranscript(id);
     if (!result.success||!('transcript' in result)) throw serviceError(result,'Transcript could not be loaded.');
     const raw:{text:string;start:number;duration:number;language?:string}[]=result.transcript,segments=groupTranscriptEntries(raw) as Segment[];

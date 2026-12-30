@@ -11,7 +11,7 @@
   <a href="#install">Install</a> · <a href="#captions">Captions</a> · <a href="#ai-notes">AI notes</a> · <a href="#obsidian">Obsidian</a> · <a href="#development">Dev</a>
 </p>
 
-TubeJot opens a notebook in Chrome's sidebar while you watch YouTube, Bilibili, or Xiaohongshu. You can start writing without a TubeJot account or an API key.
+TubeJot opens a notebook in Chrome's sidebar while you watch YouTube or Bilibili. You can start writing without a TubeJot account or an API key.
 
 Ever written “watch this part again” and then spent five minutes trying to find it? That's what the little clock is for.
 
@@ -57,12 +57,11 @@ Pull the latest changes, run `npm ci` and `npm run build`, then click **Reload**
 
 Clicking **Refresh transcript** asks Supadata for a fresh copy and can cost another credit. The same goes if you clear the extension's data or open the video in a profile that doesn't have a copy yet.
 
-### Bilibili and Xiaohongshu
+### Bilibili
 
-Neither site needs a Supadata key.
+You don't need a Supadata key for Bilibili. TubeJot looks for captions on the part you're watching. Some tracks require you to sign in.
 
-- On **Bilibili**, TubeJot checks the current part of the video for captions. Some tracks require you to sign in. If English subtitles are baked into the top of the picture, you can scan them locally from **Transcript**.
-- On **Xiaohongshu**, TubeJot reads caption tracks available in the web player. It can't extract text from the picture here.
+If English subtitles are baked into the top of the picture, you can scan them locally from **Transcript**.
 
 ## AI notes
 

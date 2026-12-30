@@ -11,15 +11,16 @@ it('separates Bilibili parts and keeps links on their source',()=>{
   expect(videoId(url)).not.toBe(id);
   expect(videoId(watchUrl(id,31))).toBe(id);
   expect(watchUrl(id,31)).toContain('?p=2&t=31');
+  const note=initialNote({id,title:'test',author:'',duration:60,description:''},[],'original');
+  expect(note).toContain('[打开原视频]('+watchUrl(id)+')');
+  expect(note).not.toContain('youtube.com');
   expect(videoId('https://www.bilibili.com.evil.com/video/BV1xx411c7mD')).toBeNull();
 });
-it('does not export Xiaohongshu session tokens or create a YouTube embed',()=>{
-  const id=videoId('https://www.xiaohongshu.com/discovery/item/123456789012345678abcdef?xsec_token=private')!;
-  expect(id).toBe('xhs-123456789012345678abcdef');
-  expect(videoId(watchUrl(id,42))).toBe(id);
-  const note=initialNote({id,title:'test',author:'',duration:60,description:''},[],'original');
-  expect(note).toContain('www.xiaohongshu.com/explore/');
-  expect(note).not.toMatch(/private|youtube/);
+it('rejects retired platform URLs and IDs before opening a notebook',()=>{
+  const code='123456789012345678abcdef';
+  expect(videoId('https://www.xiaohongshu.com/discovery/item/'+code)).toBeNull();
+  expect(videoId('https://www.xiaohongshu.com/explore/'+code)).toBeNull();
+  expect(videoId('xhs-'+code)).toBeNull();
 });
 it('rejects blank, transitioning, repeated and closely spaced frames',()=>{
   const detect=slideDetector();
